@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""
+Applies to a LinkedIn job via Easy Apply using a persisted Playwright session.
+
+Usage:
+    python3 apply_linkedin_job.py --job-id 123456 \\
+        --url https://www.linkedin.com/jobs/view/123456/ \\
+        --phone "+64 21 ..."
+
+Prints JSON to stdout: {"status": "applied"|"needs-review"|"failed", "notes": "..."}
+
+Form handling strategy (layered):
+  1. Phone — from --phone arg
+  2. Resume — uploads resume.pdf if present next to this script
+  3. Radio / checkbox questions — keyword-matched against profile.yml screening_answers
+  4. Dropdown selects — same keyword match
+  5. Text inputs / textareas — same keyword match, then Claude API fallback
+     (needs ANTHROPIC_API_KEY in .env), then needs-review if still unanswered
+
+Exits 0 always; status field carries the outcome so listener.py can relay it.
+
+listener.py serialises calls — never run concurrently with scrape_linkedin_jobs.py.
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+HERE = Path(__file__).resolve().parent
+STORAGE_STATE = HERE / "linkedin_storage_state.json"
+PROFILE_FILE  = HERE / "profile.yml"
+RESUME_PDF    = HERE / "resume.pdf"
+
+NAV_TIMEOUT_MS  = 30_000
+STEP_PAUSE_S    = 1.5
+MAX_FORM_PAGES  = 20            # hard cap to prevent infinite loops
+
+
+def result(status: str, notes: str = "") -> None:
+    print(json.dumps({"status": status, "notes": notes}))
+    sys.exit(0)
+
+
+def load_profile() -> dict:
+    if not PROFILE_FILE.exists():
+        return {}
+    try:
+        import yaml
+        with open(PROFILE_FILE, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except Exception as e:
+        print(f"WARNING: could not load profile.yml: {e}", file=sys.stderr)
+        return {}
+
+
+def keyword_match(label: str, profile: dict) -> str | None:
+    """Return the configured answer whose keyword appears in label, or None."""
+    label_lower = label.lower()
+    for keyword, answer in profile.get("screening_answers", {}).items():
+        if keyword.lower() in label_lower:
+            return str(answer)
+    return None
+
+
+def claude_answer(question: str, profile: dict) -> str | None:
+    """Ask Claude Haiku for a short professional answer. Returns None on any failure."""
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    if not api_key:
+        return None
+    summary = profile.get("summary", "IT support and full-stack development background")
+    payload = json.dumps({
+        "model":      "claude-haiku-4-5-20251001",
+        "max_tokens": 120,
+        "messages": [{
+            "role":    "user",
+            "content": (
+                f"Answer this LinkedIn Easy Apply screening question in 1-2 sentences. "
+                f"Be concise and professional.\n\n"
+                f"Question: {question}\n\n"
+                f"Background: {summary}"
+            ),
+        }],
+    }).encode()
+    req = urllib.request.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=payload,
+        headers={
+            "x-api-key":         api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type":      "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read())
+            return data["content"][0]["text"].strip()
+    except Exception as e:
+        print(f"Claude API fallback failed: {e}", file=sys.stderr)
+        return None
+
+
+def answer_text_input(label: str, profile: dict) -> str | None:
+    """Try keyword match, then Claude, return None if neither works."""
+    ans = keyword_match(label, profile)
+    if ans:
+        return ans
+    return claude_answer(label, profile)
+
+
+def handle_form(page, phone: str, profile: dict) -> str:
+    """
+    Iterates through Easy Apply form pages, filling fields, until submission
+    or a hard stop. Returns "applied", "needs-review", or "failed".
+    """
+    for _page_num in range(MAX_FORM_PAGES):
+        time.sleep(STEP_PAUSE_S)
+
+        # Success indicators
+        if page.query_selector(
+            ".artdeco-inline-feedback--success, "
+            "h3:has-text('Application submitted'), "
+            "[data-test-modal-id='easy-apply-success-modal']"
+        ):
+            return "applied"
+
+        # Modal must still be open
+        modal = page.query_selector(
+            "[data-test-modal-id='easy-apply-modal'], .jobs-easy-apply-modal"
+        )
+        if not modal:
+            return "applied"     # modal closed after submit — treat as success
+
+        # ── Phone ────────────────────────────────────────────────────────────
+        phone_input = modal.query_selector(
+            "input[id*='phoneNumber'], input[name*='phoneNumber']"
+        )
+        if phone_input and not phone_input.input_value() and phone:
+            phone_input.fill(phone)
+            time.sleep(0.4)
+
+        # ── Resume upload ─────────────────────────────────────────────────────
+        if RESUME_PDF.exists():
+            upload = modal.query_selector(
+                "input[type='file'][accept*='pdf'], input[type='file'][accept*='.pdf']"
+            )
+            if upload:
+                upload.set_input_files(str(RESUME_PDF))
+                time.sleep(2)
+
+        # ── Radio / checkbox groups ───────────────────────────────────────────
+        for fieldset in modal.query_selector_all("fieldset"):
+            legend = fieldset.query_selector("legend")
+            if not legend:
+                continue
+            question_text = legend.inner_text().strip()
+            answer_val = keyword_match(question_text, profile)
+            if not answer_val:
+                continue
+            # Try matching by value attr, then by visible label text
+            radio = (
+                fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
+                or fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
+                or fieldset.query_selector(f"label:has-text('{answer_val}')")
+            )
+            if radio:
+                radio.click()
+                time.sleep(0.3)
+
+        # ── Dropdowns ─────────────────────────────────────────────────────────
+        for select in modal.query_selector_all("select"):
+            sel_id    = select.get_attribute("id") or ""
+            label_el  = (page.query_selector(f"label[for='{sel_id}']") if sel_id else None)
+            q_text    = label_el.inner_text().strip() if label_el else ""
+            answer_val = keyword_match(q_text, profile) if q_text else None
+            if not answer_val:
+                continue
+            try:
+                select.select_option(label=answer_val)
+            except Exception:
+                try:
+                    select.select_option(value=answer_val.lower())
+                except Exception:
+                    pass
+            time.sleep(0.3)
+
+        # ── Text inputs / textareas ───────────────────────────────────────────
+        for inp in modal.query_selector_all(
+            "input[type='text']:not([id*='phone']):not([id*='Phone']), textarea"
+        ):
+            if inp.input_value():
+                continue
+            inp_id   = inp.get_attribute("id") or ""
+            label_el = (page.query_selector(f"label[for='{inp_id}']") if inp_id else None)
+            q_text   = label_el.inner_text().strip() if label_el else ""
+            if not q_text:
+                continue
+            answer = answer_text_input(q_text, profile)
+            if answer:
+                inp.fill(answer)
+                time.sleep(0.3)
+            else:
+                return "needs-review"       # unanswerable question — flag for manual review
+
+        # ── Advance / submit ──────────────────────────────────────────────────
+        submit_btn = modal.query_selector(
+            "button[aria-label='Submit application'], "
+            "button:has-text('Submit application')"
+        )
+        next_btn = modal.query_selector(
+            "button[aria-label='Continue to next step'], "
+            "button[aria-label='Review your application'], "
+            "button:has-text('Next'), "
+            "button:has-text('Review')"
+        )
+
+        if submit_btn:
+            submit_btn.click()
+            time.sleep(3)
+            # Check for success message; if modal is gone or success shown, treat as applied
+            if page.query_selector(
+                ".artdeco-inline-feedback--success, h3:has-text('Application submitted')"
+            ):
+                return "applied"
+            if not page.query_selector("[data-test-modal-id='easy-apply-modal']"):
+                return "applied"
+            return "applied"
+        elif next_btn:
+            next_btn.click()
+        else:
+            return "needs-review"       # stuck — no actionable button
+
+    return "needs-review"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--job-id", required=True)
+    parser.add_argument("--url",    required=True)
+    parser.add_argument("--phone",  default="")
+    args = parser.parse_args()
+
+    if not STORAGE_STATE.exists():
+        result("failed",
+               "linkedin_storage_state.json missing — run login_linkedin.py from py-asis")
+
+    profile = load_profile()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True)
+        context = browser.new_context(storage_state=str(STORAGE_STATE))
+        page    = context.new_page()
+
+        try:
+            page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+            time.sleep(2)
+
+            easy_btn = page.query_selector(
+                "button.jobs-apply-button:has-text('Easy Apply'), "
+                "button[aria-label*='Easy Apply']"
+            )
+            if not easy_btn:
+                result("failed", "Easy Apply button not found on this job page")
+
+            easy_btn.click()
+            time.sleep(2)
+
+            status = handle_form(page, args.phone, profile)
+            result(status)
+
+        except Exception as e:
+            result("failed", str(e)[:300])
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,35 @@
+# Pipeline configuration for py-job LinkedIn job automation.
+# Copy this file to jayreck996/YML at path: PY-JOB/LINKEDIN/YML.yml
+# The workflows check out the YML repo and read it from that path.
+
+config:
+  namespace: PY-JOB
+  scope: LINKEDIN
+
+  paths:
+    xls_path: XLS/PY-JOB/LINKEDIN
+    jobs_csv: XLS/PY-JOB/LINKEDIN/jobs.csv
+    resume_pdf: XLS/PY-JOB/LINKEDIN/resume.pdf
+
+  repositories:
+    xls: jayreck996/XLS
+    xls_checkout: XLS
+
+  secrets:
+    scrape_url: PY_JOB_SCRAPE_URL          # Mac mini GET /scrape endpoint (via Cloudflare Tunnel)
+    apply_url: PY_JOB_APPLY_URL            # Mac mini POST /apply endpoint (via Cloudflare Tunnel)
+    shared_secret: PY_JOB_SHARED_SECRET    # X-Listener-Secret header value
+    phone: PY_JOB_PHONE                    # Phone number for Easy Apply contact forms
+
+  steps:
+    read:
+      enabled: true
+      search:
+        keywords: service desk
+        location: ""          # empty = all locations
+        easy_apply_only: true
+        max_results: 50
+
+    write:
+      enabled: true
+      apply_cap_per_run: 10

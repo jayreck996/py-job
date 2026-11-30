@@ -1,0 +1,70 @@
+name: scrape-jobs
+
+# Step 1 (read): daily LinkedIn Easy Apply job scrape.
+# Calls the Mac mini GET /scrape endpoint (via Cloudflare Tunnel), receives
+# JSON job listings, and appends new ones to XLS/PY-JOB/LINKEDIN/jobs.csv.
+# All paths and secret names are read from YML/PY-JOB/LINKEDIN/YML.yml.
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # daily 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check out YML
+        uses: actions/checkout@v4
+        with:
+          repository: jayreck996/YML
+          ref: main
+          path: YML
+          token: ${{ secrets.YML_PAT }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install pyyaml
+        run: pip install pyyaml -q
+
+      - name: Load pipeline config
+        id: cfg
+        run: python3 .github/scripts/pipeline_config.py scrape
+
+      - name: Check out XLS
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.cfg.outputs.xls_repository }}
+          ref: main
+          path: ${{ steps.cfg.outputs.xls_checkout_path }}
+          fetch-depth: 0
+          token: ${{ secrets.XLS_PAT }}
+
+      - name: Scrape LinkedIn jobs
+        env:
+          SCRAPE_URL:      ${{ secrets[steps.cfg.outputs.scrape_url_secret] }}
+          SHARED_SECRET:   ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
+          JOBS_CSV:        ${{ steps.cfg.outputs.jobs_csv }}
+          SEARCH_KEYWORDS: ${{ steps.cfg.outputs.search_keywords }}
+          SEARCH_LOCATION: ${{ steps.cfg.outputs.search_location }}
+          SEARCH_MAX:      ${{ steps.cfg.outputs.search_max }}
+        run: python3 .github/scripts/scrape_jobs.py
+
+      - name: Publish updated jobs CSV
+        run: |
+          csv_rel="${{ steps.cfg.outputs.jobs_csv }}"
+          checkout="${{ steps.cfg.outputs.xls_checkout_path }}"
+          bash .github/scripts/publish-changes.sh \
+            "$checkout" \
+            "chore(scrape-jobs): daily LinkedIn scrape $(date -u +%Y-%m-%d)" \
+            "${csv_rel#${checkout}/}"

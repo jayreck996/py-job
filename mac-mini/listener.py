@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""
+py-job listener — the Mac mini automation side for LinkedIn job search
+and Easy Apply (mirrors the py-asis listener pattern).
+
+Endpoints:
+  GET  /scrape?keywords=service+desk&location=&max=50
+       → runs scrape_linkedin_jobs.py (Playwright, persisted session)
+         returns JSON array: [{job_id, title, company, location, url}]
+
+  POST /apply   body: {"job_id": "...", "url": "...", "phone": "..."}
+       → runs apply_linkedin_job.py (Playwright, Easy Apply form flow)
+         returns JSON: {"status": "applied"|"needs-review"|"failed", "notes": "..."}
+
+Auth: X-Listener-Secret header + Cloudflare Access (same pattern as py-asis).
+Requests are serialized — one browser session at a time.
+
+Deploy next to scrape_linkedin_jobs.py and apply_linkedin_job.py.
+Requires .env with LISTENER_SHARED_SECRET (and optionally ANTHROPIC_API_KEY
+for Claude-assisted screening question answers — see apply_linkedin_job.py).
+See com.py-job.listener.plist.template for launchd setup.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+HERE = Path(__file__).resolve().parent
+ENV_FILE = HERE / ".env"
+LOG_FILE = HERE / "listener.log"
+LISTEN_PORT = 8788          # py-asis uses 8787; use a different port
+SCRAPE_TIMEOUT_SECONDS = 120
+APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
+MAX_BODY_BYTES = 1_000_000
+
+_run_lock = threading.Lock()
+
+
+def load_env(path: Path) -> dict:
+    env = {}
+    if not path.exists():
+        return env
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        env[key.strip()] = value.strip().strip('"').strip("'")
+    return env
+
+
+ENV = load_env(ENV_FILE)
+SHARED_SECRET = ENV.get("LISTENER_SHARED_SECRET")
+
+
+def log(msg: str) -> None:
+    line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}"
+    print(line, flush=True)
+    try:
+        with LOG_FILE.open("a") as f:
+            f.write(line + "\n")
+    except OSError:
+        pass
+
+
+def run_scrape(keywords: str, location: str, max_results: int) -> tuple:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "scrape_linkedin_jobs.py"),
+             "--keywords", keywords,
+             "--location", location,
+             "--max", str(max_results)],
+            cwd=str(HERE),
+            capture_output=True,
+            text=True,
+            timeout=SCRAPE_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        log(f"scrape TIMEOUT after {SCRAPE_TIMEOUT_SECONDS}s")
+        return 504, json.dumps({"error": "scrape_linkedin_jobs.py timed out"})
+
+    if proc.returncode != 0:
+        log(f"scrape exited {proc.returncode}: {proc.stderr[-500:]}")
+        return 502, json.dumps({"error": "scrape_linkedin_jobs.py failed", "stderr": proc.stderr[-300:]})
+
+    output = proc.stdout.strip()
+    try:
+        parsed = json.loads(output)
+    except json.JSONDecodeError:
+        log(f"scrape non-JSON stdout: {output[:300]!r}")
+        return 502, json.dumps({"error": "scrape_linkedin_jobs.py did not return valid JSON"})
+
+    if isinstance(parsed, dict) and "error" in parsed:
+        log(f"scrape error: {parsed['error']}")
+        return 502, output
+
+    log(f"scrape OK — {len(parsed)} jobs")
+    return 200, output
+
+
+def run_apply(job_id: str, url: str, phone: str) -> tuple:
+    env = dict(os.environ)
+    for key in ("ANTHROPIC_API_KEY",):
+        if ENV.get(key):
+            env[key] = ENV[key]
+
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "apply_linkedin_job.py"),
+             "--job-id", job_id,
+             "--url",    url,
+             "--phone",  phone],
+            cwd=str(HERE),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=APPLY_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        log(f"apply job_id={job_id} TIMEOUT after {APPLY_TIMEOUT_SECONDS}s")
+        return 200, json.dumps({"status": "failed", "notes": "apply timed out"})
+
+    if proc.returncode != 0:
+        log(f"apply job_id={job_id} exited {proc.returncode}: {proc.stderr[-500:]}")
+        return 200, json.dumps({"status": "failed", "notes": proc.stderr[-300:]})
+
+    output = proc.stdout.strip()
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        return 200, json.dumps({"status": "failed", "notes": "non-JSON output from apply script"})
+
+    log(f"apply job_id={job_id} → {result.get('status')}")
+    return 200, output
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send_json(self, status: int, body: str):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def _check_secret(self) -> bool:
+        if SHARED_SECRET and self.headers.get("X-Listener-Secret") != SHARED_SECRET:
+            self._send_json(401, '{"error": "unauthorized"}')
+            return False
+        return True
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path != "/scrape":
+            self.send_response(404)
+            self.end_headers()
+            return
+        if not self._check_secret():
+            return
+
+        qs = parse_qs(parsed.query)
+        keywords   = qs.get("keywords", ["service desk"])[0]
+        location   = qs.get("location",  [""])[0]
+        max_results = int(qs.get("max", ["50"])[0])
+
+        log(f"scrape request keywords={keywords!r} location={location!r} max={max_results}")
+        with _run_lock:
+            status, body = run_scrape(keywords, location, max_results)
+        self._send_json(status, body)
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/apply":
+            self.send_response(404)
+            self.end_headers()
+            return
+        if not self._check_secret():
+            return
+
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_BODY_BYTES:
+            self._send_json(400, '{"error": "body missing or too large"}')
+            return
+        try:
+            body = json.loads(self.rfile.read(length))
+        except json.JSONDecodeError:
+            self._send_json(400, '{"error": "not valid JSON"}')
+            return
+
+        job_id = body.get("job_id", "")
+        url    = body.get("url",    "")
+        phone  = body.get("phone",  "")
+        if not job_id or not url:
+            self._send_json(400, '{"error": "job_id and url are required"}')
+            return
+
+        log(f"apply request job_id={job_id}")
+        with _run_lock:
+            status, out = run_apply(job_id, url, phone)
+        self._send_json(status, out)
+
+    def log_message(self, fmt, *args):
+        pass
+
+
+def main():
+    if not SHARED_SECRET:
+        log("WARNING: LISTENER_SHARED_SECRET not set in .env — relying on Cloudflare Access alone")
+    server = ThreadingHTTPServer(("127.0.0.1", LISTEN_PORT), Handler)
+    log(f"listening on 127.0.0.1:{LISTEN_PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

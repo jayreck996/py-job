@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""
+Called by .github/workflows/apply-jobs.yml (daily cron, runs after scrape).
+
+Reads pending jobs from the XLS jobs CSV, calls the Mac mini POST /apply
+endpoint for each one (up to the per-run cap), and updates the CSV rows
+with the returned status: applied | failed | needs-review.
+"""
+
+import csv
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+APPLY_URL      = os.environ["APPLY_URL"]
+SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
+JOBS_CSV       = Path(os.environ["JOBS_CSV"])
+APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
+PHONE          = os.environ.get("PHONE", "")
+REQUEST_TIMEOUT = 300
+
+FIELDNAMES = [
+    "job_id", "title", "company", "location", "url",
+    "status", "scraped_at", "applied_at", "notes",
+]
+
+
+def load_jobs(path: Path) -> list:
+    if not path.exists():
+        print(f"No CSV found at {path} — nothing to apply to.")
+        return []
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def save_jobs(path: Path, rows: list):
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def apply_one(job: dict) -> dict:
+    payload = json.dumps({
+        "job_id": job["job_id"],
+        "url":    job["url"],
+        "phone":  PHONE,
+    }).encode()
+    headers = {
+        "Content-Type": "application/json",
+    }
+    if SHARED_SECRET:
+        headers["X-Listener-Secret"] = SHARED_SECRET
+
+    req = urllib.request.Request(APPLY_URL, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+            result = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")[:300]
+        return {"status": "failed", "notes": f"HTTP {e.code}: {body}"}
+    except Exception as e:
+        return {"status": "failed", "notes": str(e)[:300]}
+
+    if not isinstance(result, dict):
+        return {"status": "failed", "notes": "unexpected response from apply endpoint"}
+    return result
+
+
+def main():
+    rows = load_jobs(JOBS_CSV)
+    if not rows:
+        return
+
+    pending = [r for r in rows if r.get("status") == "pending"]
+    print(f"Pending jobs: {len(pending)}, applying up to {APPLY_CAP}", flush=True)
+
+    to_apply = pending[:APPLY_CAP]
+    rows_by_id = {r["job_id"]: r for r in rows}
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    applied = failed = flagged = 0
+
+    for job in to_apply:
+        label = f"{job['title']} @ {job['company']} ({job['job_id']})"
+        print(f"Applying: {label}", flush=True)
+
+        result = apply_one(job)
+        status = result.get("status", "failed")
+        notes  = result.get("notes", "")
+
+        rows_by_id[job["job_id"]]["status"] = status
+        rows_by_id[job["job_id"]]["notes"]  = notes[:500]
+        if status == "applied":
+            rows_by_id[job["job_id"]]["applied_at"] = now
+            applied += 1
+            print(f"  → applied", flush=True)
+        elif status == "needs-review":
+            flagged += 1
+            print(f"  → needs-review: {notes[:100]}", flush=True)
+        else:
+            failed += 1
+            print(f"  → failed: {notes[:100]}", flush=True)
+
+    print(f"\nResults: {applied} applied, {flagged} needs-review, {failed} failed")
+    save_jobs(JOBS_CSV, list(rows_by_id.values()))
+    print(f"CSV updated: {JOBS_CSV}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

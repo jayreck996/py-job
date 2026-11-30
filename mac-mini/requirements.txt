@@ -1,0 +1,5 @@
+playwright>=1.47.0
+pyyaml>=6.0
+# anthropic is optional — only needed if ANTHROPIC_API_KEY is set in .env
+# and you want Claude to auto-answer unusual free-text screening questions.
+# anthropic>=0.40.0
