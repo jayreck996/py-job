@@ -4,7 +4,7 @@
 # Edit the values, then copy this file to the mac-mini directory next to apply_linkedin_job.py.
 
 name:  Jay Reck
-email: jayreck996@gmail.com
+email: md.repo.jay@gmail.com
 location: Auckland, New Zealand
 
 # Used by apply_linkedin_job.py as context when Claude answers unusual free-text questions.
