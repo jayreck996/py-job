@@ -69,7 +69,6 @@ def main():
     xls_repo     = required(cfg, "repositories", "xls")
     xls_checkout = cfg.get("repositories", {}).get("xls_checkout", "XLS")
     jobs_csv     = required(cfg, "paths", "jobs_csv")
-    resume_pdf   = cfg.get("paths", {}).get("resume_pdf", "")
     xls_path     = required(cfg, "paths", "xls_path")
 
     secrets = cfg.get("secrets", {})
@@ -86,7 +85,6 @@ def main():
         "xls_repository":    xls_repo,
         "xls_checkout_path": xls_checkout,
         "jobs_csv":          jobs_csv,
-        "resume_pdf":        resume_pdf,
         "xls_path":          xls_path,
         "scrape_url_secret": scrape_secret,
         "apply_url_secret":  apply_secret,

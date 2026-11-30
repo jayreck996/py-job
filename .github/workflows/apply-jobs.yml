@@ -58,6 +58,7 @@ jobs:
           JOBS_CSV:      ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:     ${{ steps.cfg.outputs.apply_cap }}
           PHONE:         ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
+          # resume.pdf lives on the Mac mini at /opt/py-job/resume.pdf — no XLS checkout needed
         run: python3 .github/scripts/apply_jobs.py
 
       - name: Publish updated jobs CSV

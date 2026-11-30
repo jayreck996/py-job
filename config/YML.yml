@@ -9,7 +9,7 @@ config:
   paths:
     xls_path: XLS/PY-JOB/LINKEDIN
     jobs_csv: XLS/PY-JOB/LINKEDIN/jobs.csv
-    resume_pdf: XLS/PY-JOB/LINKEDIN/resume.pdf
+    # resume_pdf lives in mac-mini/resume.pdf on the Mac mini (not in XLS)
 
   repositories:
     xls: jayreck996/XLS

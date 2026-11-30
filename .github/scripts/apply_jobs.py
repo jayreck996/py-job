@@ -22,6 +22,7 @@ JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
 REQUEST_TIMEOUT = 300
+# resume.pdf is read by apply_linkedin_job.py on the Mac mini from its local directory
 
 FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
