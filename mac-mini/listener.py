@@ -36,7 +36,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 ENV_FILE = HERE / ".env"
 LOG_FILE = HERE / "listener.log"
-LISTEN_PORT = 8788          # py-asis uses 8787; use a different port
+LISTEN_PORT = 8789          # 8787=py-redwolf, 8788=py-asis
 SCRAPE_TIMEOUT_SECONDS = 120
 APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
 MAX_BODY_BYTES = 10_000_000  # 10 MB — covers base64-encoded resume PDF (~500 KB → ~700 KB b64)
