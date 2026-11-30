@@ -21,10 +21,12 @@ for Claude-assisted screening question answers — see apply_linkedin_job.py).
 See com.py-job.listener.plist.template for launchd setup.
 """
 
+import base64
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,7 +39,7 @@ LOG_FILE = HERE / "listener.log"
 LISTEN_PORT = 8788          # py-asis uses 8787; use a different port
 SCRAPE_TIMEOUT_SECONDS = 120
 APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
-MAX_BODY_BYTES = 1_000_000
+MAX_BODY_BYTES = 10_000_000  # 10 MB — covers base64-encoded resume PDF (~500 KB → ~700 KB b64)
 
 _run_lock = threading.Lock()
 
@@ -104,18 +106,33 @@ def run_scrape(keywords: str, location: str, max_results: int) -> tuple:
     return 200, output
 
 
-def run_apply(job_id: str, url: str, phone: str) -> tuple:
+def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
     env = dict(os.environ)
     for key in ("ANTHROPIC_API_KEY",):
         if ENV.get(key):
             env[key] = ENV[key]
+
+    # Write resume to a temp file so apply_linkedin_job.py can upload it via Playwright
+    tmp_resume = None
+    resume_args = []
+    if resume_b64:
+        try:
+            pdf_bytes = base64.b64decode(resume_b64)
+            tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+            tmp.write(pdf_bytes)
+            tmp.close()
+            tmp_resume = tmp.name
+            resume_args = ["--resume", tmp_resume]
+        except Exception as e:
+            log(f"apply job_id={job_id} could not decode resume: {e}")
 
     try:
         proc = subprocess.run(
             [sys.executable, str(HERE / "apply_linkedin_job.py"),
              "--job-id", job_id,
              "--url",    url,
-             "--phone",  phone],
+             "--phone",  phone,
+             *resume_args],
             cwd=str(HERE),
             env=env,
             capture_output=True,
@@ -125,6 +142,12 @@ def run_apply(job_id: str, url: str, phone: str) -> tuple:
     except subprocess.TimeoutExpired:
         log(f"apply job_id={job_id} TIMEOUT after {APPLY_TIMEOUT_SECONDS}s")
         return 200, json.dumps({"status": "failed", "notes": "apply timed out"})
+    finally:
+        if tmp_resume:
+            try:
+                os.unlink(tmp_resume)
+            except OSError:
+                pass
 
     if proc.returncode != 0:
         log(f"apply job_id={job_id} exited {proc.returncode}: {proc.stderr[-500:]}")
@@ -190,16 +213,17 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, '{"error": "not valid JSON"}')
             return
 
-        job_id = body.get("job_id", "")
-        url    = body.get("url",    "")
-        phone  = body.get("phone",  "")
+        job_id     = body.get("job_id",     "")
+        url        = body.get("url",        "")
+        phone      = body.get("phone",      "")
+        resume_b64 = body.get("resume_b64", "")
         if not job_id or not url:
             self._send_json(400, '{"error": "job_id and url are required"}')
             return
 
-        log(f"apply request job_id={job_id}")
+        log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'}")
         with _run_lock:
-            status, out = run_apply(job_id, url, phone)
+            status, out = run_apply(job_id, url, phone, resume_b64)
         self._send_json(status, out)
 
     def log_message(self, fmt, *args):

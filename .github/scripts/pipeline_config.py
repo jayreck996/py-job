@@ -68,7 +68,10 @@ def main():
 
     xls_repo     = required(cfg, "repositories", "xls")
     xls_checkout = cfg.get("repositories", {}).get("xls_checkout", "XLS")
+    pdf_repo     = required(cfg, "repositories", "pdf")
+    pdf_checkout = cfg.get("repositories", {}).get("pdf_checkout", "PDF")
     jobs_csv     = required(cfg, "paths", "jobs_csv")
+    resume_pdf   = required(cfg, "paths", "resume_pdf")
     xls_path     = required(cfg, "paths", "xls_path")
 
     secrets = cfg.get("secrets", {})
@@ -84,7 +87,10 @@ def main():
     emit({
         "xls_repository":    xls_repo,
         "xls_checkout_path": xls_checkout,
+        "pdf_repository":    pdf_repo,
+        "pdf_checkout_path": pdf_checkout,
         "jobs_csv":          jobs_csv,
+        "resume_pdf":        resume_pdf,
         "xls_path":          xls_path,
         "scrape_url_secret": scrape_secret,
         "apply_url_secret":  apply_secret,

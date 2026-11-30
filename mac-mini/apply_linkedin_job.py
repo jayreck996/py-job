@@ -35,7 +35,6 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
 PROFILE_FILE  = HERE / "profile.yml"
-RESUME_PDF    = HERE / "resume.pdf"
 
 NAV_TIMEOUT_MS  = 30_000
 STEP_PAUSE_S    = 1.5
@@ -114,7 +113,7 @@ def answer_text_input(label: str, profile: dict) -> str | None:
     return claude_answer(label, profile)
 
 
-def handle_form(page, phone: str, profile: dict) -> str:
+def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None) -> str:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns "applied", "needs-review", or "failed".
@@ -146,12 +145,12 @@ def handle_form(page, phone: str, profile: dict) -> str:
             time.sleep(0.4)
 
         # ── Resume upload ─────────────────────────────────────────────────────
-        if RESUME_PDF.exists():
+        if resume_path and resume_path.exists():
             upload = modal.query_selector(
                 "input[type='file'][accept*='pdf'], input[type='file'][accept*='.pdf']"
             )
             if upload:
-                upload.set_input_files(str(RESUME_PDF))
+                upload.set_input_files(str(resume_path))
                 time.sleep(2)
 
         # ── Radio / checkbox groups ───────────────────────────────────────────
@@ -244,13 +243,16 @@ def main() -> None:
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--url",    required=True)
     parser.add_argument("--phone",  default="")
+    parser.add_argument("--resume", default="",
+                        help="Path to resume PDF (temp file written by listener)")
     args = parser.parse_args()
 
     if not STORAGE_STATE.exists():
         result("failed",
                "linkedin_storage_state.json missing — run login_linkedin.py from py-asis")
 
-    profile = load_profile()
+    profile     = load_profile()
+    resume_path = Path(args.resume) if args.resume else None
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
@@ -271,7 +273,7 @@ def main() -> None:
             easy_btn.click()
             time.sleep(2)
 
-            status = handle_form(page, args.phone, profile)
+            status = handle_form(page, args.phone, profile, resume_path)
             result(status)
 
         except Exception as e:

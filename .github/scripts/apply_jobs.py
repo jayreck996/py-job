@@ -7,6 +7,7 @@ endpoint for each one (up to the per-run cap), and updates the CSV rows
 with the returned status: applied | failed | needs-review.
 """
 
+import base64
 import csv
 import json
 import os
@@ -19,10 +20,10 @@ from pathlib import Path
 APPLY_URL      = os.environ["APPLY_URL"]
 SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
 JOBS_CSV       = Path(os.environ["JOBS_CSV"])
+RESUME_PDF     = Path(os.environ.get("RESUME_PDF", ""))
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
 REQUEST_TIMEOUT = 300
-# resume.pdf is read by apply_linkedin_job.py on the Mac mini from its local directory
 
 FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
@@ -45,11 +46,19 @@ def save_jobs(path: Path, rows: list):
         writer.writerows(rows)
 
 
-def apply_one(job: dict) -> dict:
+def load_resume_b64() -> str:
+    if RESUME_PDF.exists():
+        return base64.b64encode(RESUME_PDF.read_bytes()).decode()
+    print(f"WARNING: resume not found at {RESUME_PDF} — applying without resume upload", flush=True)
+    return ""
+
+
+def apply_one(job: dict, resume_b64: str) -> dict:
     payload = json.dumps({
-        "job_id": job["job_id"],
-        "url":    job["url"],
-        "phone":  PHONE,
+        "job_id":     job["job_id"],
+        "url":        job["url"],
+        "phone":      PHONE,
+        "resume_b64": resume_b64,
     }).encode()
     headers = {
         "Content-Type": "application/json",
@@ -84,12 +93,13 @@ def main():
     rows_by_id = {r["job_id"]: r for r in rows}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     applied = failed = flagged = 0
+    resume_b64 = load_resume_b64()
 
     for job in to_apply:
         label = f"{job['title']} @ {job['company']} ({job['job_id']})"
         print(f"Applying: {label}", flush=True)
 
-        result = apply_one(job)
+        result = apply_one(job, resume_b64)
         status = result.get("status", "failed")
         notes  = result.get("notes", "")
 

@@ -7,13 +7,15 @@ config:
   scope: LINKEDIN
 
   paths:
-    xls_path: XLS/PY-JOB/LINKEDIN
-    jobs_csv: XLS/PY-JOB/LINKEDIN/jobs.csv
-    # resume_pdf lives in mac-mini/resume.pdf on the Mac mini (not in XLS)
+    xls_path:   XLS/PY-JOB/LINKEDIN
+    jobs_csv:   XLS/PY-JOB/LINKEDIN/jobs.csv
+    resume_pdf: PDF/PY-JOB/LINKEDIN/resume.pdf
 
   repositories:
     xls: jayreck996/XLS
     xls_checkout: XLS
+    pdf: jayreck996/PDF
+    pdf_checkout: PDF
 
   secrets:
     scrape_url: PY_JOB_SCRAPE_URL          # Mac mini GET /scrape endpoint (via Cloudflare Tunnel)
