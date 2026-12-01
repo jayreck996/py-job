@@ -51,14 +51,30 @@ screening_answers:
   "weekend":                     "Yes"
   "overtime":                    "Yes"
 
-  # Salary (deliberately vague — adjust once you have a target range)
-  "salary expectation":          "Negotiable"
-  "expected salary":             "Negotiable"
-  "desired salary":              "Negotiable"
+  # Contact info selects (LinkedIn requires these to be chosen even when pre-filled)
+  "email address":               "md.repo.jay@gmail.com"
+
+  # Salary — Datacom requires a numerical figure; NZ service desk market rate
+  "salary expectation":          "65000"
+  "expected salary":             "65000"
+  "desired salary":              "65000"
   "current salary":              "Not applicable"
 
   # Employment status
   "currently employed":          "Yes"
+
+  # Language proficiency
+  "proficiency in english":      "Native or bilingual"
+  "english proficiency":         "Native or bilingual"
+
+  # DEI / accessibility (Datacom equal-opportunities question — optional field)
+  "perform at your best":        "No adjustments required."
+  "equal opportunit":            "No adjustments required."
+
+  # Diversity selects (Datacom)
+  "pronouns":                    "He/Him"
+  "māori or pasifika":           "No"
+  "right to work in australia":  "I am a New Zealand Citizen"
 
   # Background / compliance
   # Review these before they're used — the defaults below are general;

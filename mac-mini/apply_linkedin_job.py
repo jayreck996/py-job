@@ -172,10 +172,17 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
 
         # ── Radio / checkbox groups ───────────────────────────────────────────
         for fieldset in modal.query_selector_all("fieldset"):
-            legend = fieldset.query_selector("legend")
-            if not legend:
+            # Skip the resume-choice radio (LinkedIn's "use uploaded resume" UI)
+            if fieldset.query_selector("[componentkey='easyApplyUploadedResumeRef']"):
                 continue
-            question_text = legend.inner_text().strip()
+            legend = fieldset.query_selector("legend")
+            question_text = legend.inner_text().strip() if legend else ""
+            if not question_text:
+                # LinkedIn sometimes puts the question in aria-label on the first radio input
+                first_radio = fieldset.query_selector("input[type='radio'][aria-label]")
+                question_text = first_radio.get_attribute("aria-label") or "" if first_radio else ""
+            if not question_text:
+                continue
             answer_val = keyword_match(question_text, profile)
             if not answer_val:
                 continue
@@ -215,6 +222,10 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             inp_id   = inp.get_attribute("id") or ""
             label_el = (page.query_selector(f"label[for='{inp_id}']") if inp_id else None)
             q_text   = label_el.inner_text().strip() if label_el else ""
+            if not q_text:
+                # fall back to aria-label or placeholder for unlabelled inputs
+                q_text = (inp.get_attribute("aria-label") or
+                          inp.get_attribute("placeholder") or "")
             if not q_text:
                 continue
             answer = answer_text_input(q_text, profile)

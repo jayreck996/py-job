@@ -51,14 +51,6 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.XLS_PAT }}
 
-      - name: Check out PDF
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.cfg.outputs.pdf_repository }}
-          ref: main
-          path: ${{ steps.cfg.outputs.pdf_checkout_path }}
-          token: ${{ secrets.PDF_PAT }}
-
       - name: Apply to pending jobs
         env:
           APPLY_URL:     ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
@@ -66,7 +58,6 @@ jobs:
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:      ${{ steps.cfg.outputs.jobs_csv }}
-          RESUME_PDF:    ${{ steps.cfg.outputs.resume_pdf }}
           APPLY_CAP:     ${{ steps.cfg.outputs.apply_cap }}
           PHONE:         ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
         run: python3 .github/scripts/apply_jobs.py
