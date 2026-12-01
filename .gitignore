@@ -1,1 +1,7 @@
 *.pdf
+
+# local secrets and runtime files
+mac-mini/.env
+mac-mini/linkedin_storage_state.json*
+mac-mini/*.log
+__pycache__/

@@ -61,7 +61,7 @@ def main() -> None:
 
     if not STORAGE_STATE.exists():
         fail(
-            "linkedin_storage_state.json missing — run login_linkedin.py from py-asis "
+            "linkedin_storage_state.json missing — run login_linkedin.py from this folder "
             "to create a persisted session, then copy or symlink it here"
         )
 
