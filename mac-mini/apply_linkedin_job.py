@@ -113,28 +113,44 @@ def answer_text_input(label: str, profile: dict) -> str | None:
     return claude_answer(label, profile)
 
 
+MODAL_SEL = (
+    "[data-test-modal-id='easy-apply-modal'], "
+    ".jobs-easy-apply-modal, "
+    "div[role='dialog'][aria-labelledby*='easy-apply'], "
+    "div.artdeco-modal:has(button[aria-label*='Easy Apply']), "
+    "div.artdeco-modal:has([data-test-modal-id])"
+)
+SUCCESS_SEL = (
+    ".artdeco-inline-feedback--success, "
+    "h3:has-text('Application submitted'), "
+    "[data-test-modal-id='easy-apply-success-modal'], "
+    "div:has-text('Your application was sent')"
+)
+
+
 def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None) -> str:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns "applied", "needs-review", or "failed".
     """
+    modal_ever_seen = False
+
     for _page_num in range(MAX_FORM_PAGES):
         time.sleep(STEP_PAUSE_S)
 
         # Success indicators
-        if page.query_selector(
-            ".artdeco-inline-feedback--success, "
-            "h3:has-text('Application submitted'), "
-            "[data-test-modal-id='easy-apply-success-modal']"
-        ):
+        if page.query_selector(SUCCESS_SEL):
             return "applied"
 
         # Modal must still be open
-        modal = page.query_selector(
-            "[data-test-modal-id='easy-apply-modal'], .jobs-easy-apply-modal"
-        )
+        modal = page.query_selector(MODAL_SEL)
         if not modal:
-            return "applied"     # modal closed after submit — treat as success
+            if modal_ever_seen:
+                return "applied"   # modal was open, now closed → submitted
+            else:
+                return "failed"    # modal never opened — Easy Apply button didn't work
+
+        modal_ever_seen = True
 
         # ── Phone ────────────────────────────────────────────────────────────
         phone_input = modal.query_selector(
@@ -265,7 +281,8 @@ def main() -> None:
 
             easy_btn = page.query_selector(
                 "button.jobs-apply-button:has-text('Easy Apply'), "
-                "button[aria-label*='Easy Apply']"
+                "button[aria-label*='Easy Apply'], "
+                "button:has-text('Easy Apply')"
             )
             if not easy_btn:
                 result("failed", "Easy Apply button not found on this job page")
