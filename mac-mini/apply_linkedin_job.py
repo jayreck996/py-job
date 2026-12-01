@@ -270,6 +270,7 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             return "applied"
         elif next_btn:
             next_btn.click()
+            time.sleep(2)   # wait for LinkedIn's form AJAX to settle before re-reading DOM
         else:
             return "needs-review"       # stuck — no actionable button
 
