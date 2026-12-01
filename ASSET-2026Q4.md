@@ -11,6 +11,26 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 05:50 → Datacom form fixes, run_mode dispatch, GitHub Pages dashboard
+
+**Bugs fixed this session (commits 85974c6 → 297ce0c):**
+
+1. `select_option` infinite hang — the keyword `"right to work | legal right to work": "Yes"` matched the Datacom full-sentence SELECT label before the more specific `"right to work in australia"` key was checked. Playwright's `select_option(label="Yes")` retried forever waiting for a "Yes" option that doesn't exist, stacking across 20 form iterations to reach the 300s listener kill. Fix: moved `"right to work in australia"` above `"right to work"` in `profile.yml` and capped all `select_option` calls at `timeout=5000`.
+
+2. City autocomplete Claude fallback — the Datacom Functional Consultant form has an `'Enter city or location'` autocomplete field (accessed only via `aria-labelledby`, not `label[for]`) that the Field Engineer form lacks. With no keyword match the bot fell through to Claude which returned "Auckland", triggering LinkedIn's async dropdown. Fix: added `"city or location | enter city": ""` to `prefill` so the bot explicitly skips the field.
+
+3. Form AJAX not settling — after clicking Next, the bot's `STEP_PAUSE_S=1.5s` sleep fires at the top of the next iteration, leaving only 1.5s between click and DOM re-read. LinkedIn's form AJAX takes ~2–3s to transition pages; at 1.5s the DOM still shows the previous page content and the bot loops. Fix: added `time.sleep(2)` immediately after `next_btn.click()` (total transition wait now 3.5s).
+
+**Pipeline changes:**
+- `apply_cap_per_run: 0` in `YML.yml` (unlimited); `apply_jobs.py` treats `APPLY_CAP ≤ 0` as "process all".
+- `workflow_dispatch` now exposes a `run_mode` input (`pending` | `needs-review`). Cron defaults to `pending`. `needs-review` retries flagged jobs without manual CSV resets.
+- GitHub Pages dashboard live at `https://jayreck996.github.io/py-job/` — `docs/index.html` parses `docs/jobs.csv` directly in JS (dark theme, status badge filter cards, sortable columns). `apply-jobs.yml` copies `jobs.csv` → `docs/` and commits after each run.
+
+**Run results (run 46583777008, 43 pending, unlimited cap):**
+- `applied` × 9, `needs-review` × 33, `failed` × 1
+- No TIMEOUTs, no 524 cascades
+- 1 failed: CSS selector parse error on a radio button value containing a quote character — minor bug in `query_selector(f"input[type='radio'][value='{answer_val}']")` when answer contains `'`; unblocks separately
+- Total applied to date: 19 jobs
 ## ASSET:py-job 2026-12-01 02:38 → apply-jobs end-to-end verified: dialog selector fix
 
 **Bug fixed:** LinkedIn's Easy Apply modal uses a native `<dialog>` HTML element (not `div[role='dialog']` or `.artdeco-modal`). All prior Playwright selectors returned 0 results even though the modal was visually open. Debug script confirmed `tag=DIALOG` with no `role` attribute. Fix: added `dialog` as the first entry in `MODAL_SEL` in `mac-mini/apply_linkedin_job.py` (commit 7cdb220).
