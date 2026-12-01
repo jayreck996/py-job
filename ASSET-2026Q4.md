@@ -11,6 +11,14 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 14:10 → Pipeline unblocked: Cloudflare 1010, LinkedIn re-login, scraper rewrite
+
+The two blockers from the 2026-11-30 entry are resolved and the scrape workflow now runs end to end (run 46550522319: 24 jobs scraped and published to the XLS repo). That entry's Cloudflare diagnosis was wrong. Error 1010 is Cloudflare's browser-signature block, which fires on the default `Python-urllib` User-Agent, so no Access service token was needed. `scrape_jobs.py` and `apply_jobs.py` now send `User-Agent: py-job-actions/1.0` via a shared `_auth_headers()` helper, with optional `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers used only when the `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` secrets are set (30f51a9). `publish-changes.sh` now skips target files that do not exist, so an empty scrape no longer fails the run (9fcb2e8).
+
+LinkedIn: `login_linkedin.py` was added to `mac-mini/` so py-job saves its own `linkedin_storage_state.json` instead of depending on py-asis (156293b); login was done at the Mac mini's screen and the new `li_at` cookie is valid until 2027-12-01. Even with a valid session the scraper returned 0 jobs, because LinkedIn's new `/jobs/search-results` page ignores free-text `?location=` values and silently falls back to a default area. `scrape_linkedin_jobs.py` now passes a numeric `geoId` (default 105490917, New Zealand), reads job ids from each card's `componentkey="job-card-component-ref-<id>"` attribute, skips cards already marked Applied, and reports an expired session clearly (48e0c48). `.gitignore` now covers `mac-mini/.env`, the storage state files, the logs and `__pycache__/`.
+
+Open items: the daily `apply-jobs` run (09:00 UTC) will now submit up to 10 real Easy Apply applications using `profile.yml`, a path that has not yet run against real jobs. The Screen Recording (TCC) permission for remote screen access to the Mac mini is still ungranted. `ISSUE-2026Q4.md` was deleted at the user's request and the deletion is not committed.
+
 ## ASSET:py-job 2026-11-30 11:00 → Mac mini deployment + pipeline blockers
 
 Mac mini fully deployed. Two outstanding blockers prevent the pipeline from running.
