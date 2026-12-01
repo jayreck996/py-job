@@ -168,19 +168,30 @@
   const CARD_CLS = { all:'s-all', applied:'s-applied', pending:'s-pending', 'needs-review':'s-review', failed:'s-failed' };
   const CARD_LBL = { all:'Total', applied:'Applied', pending:'Pending', 'needs-review':'Flagged', failed:'Failed' };
 
-  function parseCSV(text) {
-    const lines = text.trim().split('\n');
-    const headers = lines[0].split(',').map(h => h.trim());
-    return lines.slice(1).map(line => {
-      const vals = [], re = /("(?:[^"]|"")*"|[^,]*)/g;
-      let m;
-      while ((m = re.exec(line)) !== null) {
-        let v = m[1];
-        if (v.startsWith('"')) v = v.slice(1, -1).replace(/""/g, '"');
-        vals.push(v.trim());
-        if (vals.length === headers.length) break;
+  function splitLine(line) {
+    const out = []; let cur = '', q = false, i = 0;
+    while (i < line.length) {
+      const c = line[i];
+      if (q) {
+        if (c === '"' && line[i+1] === '"') { cur += '"'; i += 2; }
+        else if (c === '"') { q = false; i++; }
+        else { cur += c; i++; }
+      } else {
+        if (c === '"') { q = true; i++; }
+        else if (c === ',') { out.push(cur); cur = ''; i++; }
+        else { cur += c; i++; }
       }
-      return Object.fromEntries(headers.map((h, i) => [h, vals[i] ?? '']));
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function parseCSV(text) {
+    const lines = text.trim().split('\n').filter(l => l.trim());
+    const headers = splitLine(lines[0]).map(h => h.trim());
+    return lines.slice(1).map(line => {
+      const vals = splitLine(line);
+      return Object.fromEntries(headers.map((h, i) => [h, (vals[i] ?? '').trim()]));
     });
   }
 
