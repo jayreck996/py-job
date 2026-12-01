@@ -214,10 +214,10 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             if not answer_val:
                 continue
             try:
-                select.select_option(label=answer_val)
+                select.select_option(label=answer_val, timeout=5000)
             except Exception:
                 try:
-                    select.select_option(value=answer_val.lower())
+                    select.select_option(value=answer_val.lower(), timeout=5000)
                 except Exception:
                     pass
             time.sleep(0.3)
