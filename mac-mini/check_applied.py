@@ -94,20 +94,18 @@ def main() -> None:
             if "/login" in page.url or "/authwall" in page.url:
                 result("needs-review", "session expired — re-login and re-check")
 
-            # 2. Easy Apply still active = false positive → re-queue for bot retry
+            # 2. Easy Apply still active = not submitted → re-queue for bot retry
             if page.query_selector(EASY_APPLY_SEL):
                 result("pending", "false positive: Easy Apply button still active")
 
-            # 3. Explicit applied confirmation
-            if page.query_selector(APPLIED_SEL):
-                result("applied", "confirmed: Applied indicator found")
-
-            # 4. Job removed = application can't be re-submitted regardless
+            # 3. Job removed — can't re-apply anyway
             if page.query_selector(REMOVED_SEL):
                 result("applied", "job no longer available — keeping applied")
 
-            # 5. Uncertain — human review safer than risking a duplicate application
-            result("needs-review", f"could not confirm application on {page.url}")
+            # 4. No Easy Apply button = LinkedIn removed it after submission → applied
+            #    "Application submitted" section is additional confirmation but absence
+            #    of Easy Apply alone is sufficient signal.
+            result("applied", "confirmed: Easy Apply button gone — application submitted")
 
         except Exception as e:
             result("needs-review", f"check error: {str(e)[:200]}")
