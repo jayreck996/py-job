@@ -5,11 +5,24 @@ name: apply-jobs
 # Reads pending rows from XLS/PY-JOB/LINKEDIN/jobs.csv, calls the Mac mini
 # POST /apply endpoint for each (up to apply_cap_per_run), and writes back
 # the result status: applied | needs-review | failed.
+#
+# run_mode:
+#   pending      (default/cron) — process jobs with status "pending"
+#   needs-review                — retry jobs previously flagged as needs-review
 
 on:
   schedule:
     - cron: "0 9 * * *"   # daily 09:00 UTC (1 hr after scrape-jobs)
   workflow_dispatch:
+    inputs:
+      run_mode:
+        description: 'Job stage to process'
+        required: false
+        default: 'pending'
+        type: choice
+        options:
+          - pending
+          - needs-review
 
 permissions:
   contents: write
@@ -60,6 +73,7 @@ jobs:
           JOBS_CSV:      ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:     ${{ steps.cfg.outputs.apply_cap }}
           PHONE:         ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
+          RUN_MODE:      ${{ inputs.run_mode || 'pending' }}
         run: python3 .github/scripts/apply_jobs.py
 
       - name: Publish updated jobs CSV

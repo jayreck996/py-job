@@ -26,6 +26,7 @@ _resume_env    = os.environ.get("RESUME_PDF", "")
 RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
+RUN_MODE       = os.environ.get("RUN_MODE", "pending")   # "pending" | "needs-review"
 REQUEST_TIMEOUT = 300
 
 FIELDNAMES = [
@@ -101,8 +102,9 @@ def main():
     if not rows:
         return
 
-    pending = [r for r in rows if r.get("status") == "pending"]
-    print(f"Pending jobs: {len(pending)}, applying up to {APPLY_CAP}", flush=True)
+    target_status = "needs-review" if RUN_MODE == "needs-review" else "pending"
+    pending = [r for r in rows if r.get("status") == target_status]
+    print(f"Mode: {RUN_MODE} | {target_status} jobs: {len(pending)}, applying up to {APPLY_CAP}", flush=True)
 
     to_apply = pending[:APPLY_CAP]
     rows_by_id = {r["job_id"]: r for r in rows}
