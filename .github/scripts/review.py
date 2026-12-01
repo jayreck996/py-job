@@ -26,7 +26,7 @@ _resume_env    = os.environ.get("RESUME_PDF", "")
 RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
-RUN_MODE       = os.environ.get("RUN_MODE", "pending")   # "pending" | "needs-review"
+RUN_MODE       = "needs-review"
 REQUEST_TIMEOUT = 300
 
 FIELDNAMES = [

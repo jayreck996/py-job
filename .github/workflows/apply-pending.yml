@@ -56,8 +56,7 @@ jobs:
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
-          RUN_MODE:                pending
-        run: python3 .github/scripts/apply_jobs.py
+        run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV
         run: |

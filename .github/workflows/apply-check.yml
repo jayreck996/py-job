@@ -54,7 +54,7 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
-        run: python3 .github/scripts/check_applied.py
+        run: python3 .github/scripts/apply.py
 
       - name: Publish updated jobs CSV
         run: |
