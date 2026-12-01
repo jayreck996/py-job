@@ -20,6 +20,8 @@ from pathlib import Path
 
 SCRAPE_URL       = os.environ["SCRAPE_URL"]
 SHARED_SECRET    = os.environ.get("SHARED_SECRET", "")
+CF_ACCESS_CLIENT_ID     = os.environ.get("CF_ACCESS_CLIENT_ID", "")
+CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
 JOBS_CSV         = Path(os.environ["JOBS_CSV"])
 SEARCH_KEYWORDS  = os.environ.get("SEARCH_KEYWORDS", "service desk")
 SEARCH_LOCATION  = os.environ.get("SEARCH_LOCATION", "")
@@ -39,6 +41,22 @@ def load_existing(path: Path) -> dict:
         return {row["job_id"]: row for row in csv.DictReader(f)}
 
 
+def _auth_headers() -> dict:
+    """Headers for the Cloudflare-tunnelled listener.
+
+    Default Python-urllib User-Agent trips Cloudflare error 1010, so send a
+    neutral one. CF Access service-token headers are added only when the
+    secrets are set (unset GitHub secrets expand to empty strings).
+    """
+    headers = {"User-Agent": "py-job-actions/1.0"}
+    if SHARED_SECRET:
+        headers["X-Listener-Secret"] = SHARED_SECRET
+    if CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET:
+        headers["CF-Access-Client-Id"] = CF_ACCESS_CLIENT_ID
+        headers["CF-Access-Client-Secret"] = CF_ACCESS_CLIENT_SECRET
+    return headers
+
+
 def fetch_jobs() -> list:
     qs = urllib.parse.urlencode({
         "keywords": SEARCH_KEYWORDS,
@@ -46,9 +64,7 @@ def fetch_jobs() -> list:
         "max":      SEARCH_MAX,
     })
     url = f"{SCRAPE_URL}?{qs}"
-    headers = {}
-    if SHARED_SECRET:
-        headers["X-Listener-Secret"] = SHARED_SECRET
+    headers = _auth_headers()
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:

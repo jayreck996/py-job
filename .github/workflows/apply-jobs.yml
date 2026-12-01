@@ -63,6 +63,8 @@ jobs:
         env:
           APPLY_URL:     ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
           SHARED_SECRET: ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
+          CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:      ${{ steps.cfg.outputs.jobs_csv }}
           RESUME_PDF:    ${{ steps.cfg.outputs.resume_pdf }}
           APPLY_CAP:     ${{ steps.cfg.outputs.apply_cap }}

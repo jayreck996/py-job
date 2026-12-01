@@ -19,6 +19,8 @@ from pathlib import Path
 
 APPLY_URL      = os.environ["APPLY_URL"]
 SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
+CF_ACCESS_CLIENT_ID     = os.environ.get("CF_ACCESS_CLIENT_ID", "")
+CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
 JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 RESUME_PDF     = Path(os.environ.get("RESUME_PDF", ""))
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
@@ -29,6 +31,22 @@ FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
     "status", "scraped_at", "applied_at", "notes",
 ]
+
+
+def _auth_headers() -> dict:
+    """Headers for the Cloudflare-tunnelled listener.
+
+    Default Python-urllib User-Agent trips Cloudflare error 1010, so send a
+    neutral one. CF Access service-token headers are added only when the
+    secrets are set (unset GitHub secrets expand to empty strings).
+    """
+    headers = {"User-Agent": "py-job-actions/1.0"}
+    if SHARED_SECRET:
+        headers["X-Listener-Secret"] = SHARED_SECRET
+    if CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET:
+        headers["CF-Access-Client-Id"] = CF_ACCESS_CLIENT_ID
+        headers["CF-Access-Client-Secret"] = CF_ACCESS_CLIENT_SECRET
+    return headers
 
 
 def load_jobs(path: Path) -> list:
@@ -60,11 +78,8 @@ def apply_one(job: dict, resume_b64: str) -> dict:
         "phone":      PHONE,
         "resume_b64": resume_b64,
     }).encode()
-    headers = {
-        "Content-Type": "application/json",
-    }
-    if SHARED_SECRET:
-        headers["X-Listener-Secret"] = SHARED_SECRET
+    headers = _auth_headers()
+    headers["Content-Type"] = "application/json"
 
     req = urllib.request.Request(APPLY_URL, data=payload, headers=headers, method="POST")
     try:
