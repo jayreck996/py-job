@@ -114,13 +114,14 @@ def answer_text_input(label: str, profile: dict) -> str | None:
 
 
 MODAL_SEL = (
+    "dialog, "
     "[data-test-modal-id='easy-apply-modal'], "
     ".jobs-easy-apply-modal, "
-    "div[role='dialog'][aria-labelledby*='easy-apply'], "
-    "div.artdeco-modal:has(button[aria-label*='Easy Apply']), "
-    "div.artdeco-modal:has([data-test-modal-id])"
+    "div[role='dialog'][aria-labelledby*='easy-apply']"
 )
 SUCCESS_SEL = (
+    "dialog:has-text('Application submitted'), "
+    "dialog:has-text('Your application was sent'), "
     ".artdeco-inline-feedback--success, "
     "h3:has-text('Application submitted'), "
     "[data-test-modal-id='easy-apply-success-modal'], "
