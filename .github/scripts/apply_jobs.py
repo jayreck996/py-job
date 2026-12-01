@@ -106,7 +106,7 @@ def main():
     pending = [r for r in rows if r.get("status") == target_status]
     print(f"Mode: {RUN_MODE} | {target_status} jobs: {len(pending)}, applying up to {APPLY_CAP}", flush=True)
 
-    to_apply = pending[:APPLY_CAP]
+    to_apply = pending if APPLY_CAP <= 0 else pending[:APPLY_CAP]
     rows_by_id = {r["job_id"]: r for r in rows}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     applied = failed = flagged = 0
