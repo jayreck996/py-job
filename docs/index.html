@@ -73,6 +73,23 @@
 
     .msg { text-align: center; padding: 56px; color: #8b949e; }
 
+    .toolbar {
+      display: flex; align-items: center; justify-content: flex-end;
+      margin-bottom: 10px; gap: 8px;
+    }
+    .toolbar label { font-size: 12px; color: #8b949e; }
+    .toolbar select {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      font-size: 13px;
+      padding: 5px 10px;
+      cursor: pointer;
+      outline: none;
+    }
+    .toolbar select:focus { border-color: #58a6ff; }
+
     #gate {
       position: fixed; inset: 0;
       background: #0d1117;
@@ -139,6 +156,17 @@
 
 <div class="container">
   <div class="stats" id="stats"></div>
+  <div class="toolbar">
+    <label for="sort-sel">Sort by</label>
+    <select id="sort-sel" onchange="onSortChange(this.value)">
+      <option value="scraped_at:desc">Scraped (newest)</option>
+      <option value="scraped_at:asc">Scraped (oldest)</option>
+      <option value="applied_at:desc">Applied (newest)</option>
+      <option value="status:asc">Status</option>
+      <option value="company:asc">Company A–Z</option>
+      <option value="title:asc">Job title A–Z</option>
+    </select>
+  </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
     <table id="tbl" style="display:none">
@@ -239,11 +267,20 @@
 
   function setFilter(f) { filter = f; renderStats(); renderTable(); }
 
+  function onSortChange(val) {
+    const [k, dir] = val.split(':');
+    sortK = k; sortAsc = dir === 'asc';
+    renderTable();
+  }
+
   document.querySelectorAll('th[data-k]').forEach(th =>
     th.addEventListener('click', () => {
       const k = th.dataset.k;
       sortAsc = sortK === k ? !sortAsc : true;
       sortK = k;
+      const sel = document.getElementById('sort-sel');
+      const match = `${k}:${sortAsc ? 'asc' : 'desc'}`;
+      for (const opt of sel.options) { if (opt.value === match) { sel.value = match; break; } }
       renderTable();
     })
   );
