@@ -51,12 +51,12 @@ def check_one(job: dict) -> dict:
             result = json.loads(resp.read())
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")[:200]
-        return {"status": "applied", "notes": f"check HTTP {e.code}: {body}"}
+        return {"status": "pending", "notes": f"check HTTP {e.code}: {body}"}
     except Exception as e:
-        return {"status": "applied", "notes": f"check request failed: {str(e)[:200]}"}
+        return {"status": "pending", "notes": f"check request failed: {str(e)[:200]}"}
 
     if not isinstance(result, dict):
-        return {"status": "applied", "notes": "unexpected check response"}
+        return {"status": "pending", "notes": "unexpected check response"}
     return result
 
 
