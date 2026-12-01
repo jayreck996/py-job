@@ -11,6 +11,14 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 08:10 → LinkedIn account temporarily restricted, verification completed
+
+LinkedIn account was temporarily restricted mid-session, likely triggered by the combination of check runs and the pending run (6 jobs attempted in quick succession). User completed the LinkedIn identity verification manually via browser.
+
+**Next actions required:**
+1. Re-save LinkedIn session on Mac mini — verification likely invalidated the existing `linkedin_storage_state.json`. SSH in and run `python3 login_linkedin.py` to capture a fresh session.
+2. Trigger `apply.yml` to re-check the 6 `needs-review` jobs that were false positives downgraded by the failed pending run (46599122065).
+3. If check passes clean, trigger `pending.yml` to retry the 6 original false positives (Kami, FindCore, Harrington Starr, Sharon AI, Hexaware, Stefanini).
 ## ASSET:py-job 2026-12-01 07:35 → Three-script split, false-positive check, 13 jobs restored to applied
 
 **Architecture changes (this session):**
