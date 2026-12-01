@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """
-Visits a LinkedIn job page and checks whether the application was actually
-submitted (confirmed applied) or if Easy Apply is still active (false positive).
+Visits a LinkedIn job page and verifies the application was actually submitted.
+
+Decision logic (conservative — false negative is better than false positive):
+  1. Session expired (redirected to login)  → needs-review (re-check after re-login)
+  2. Easy Apply button still active         → needs-review (false positive)
+  3. Explicit Applied indicator found       → applied (confirmed)
+  4. Job no longer available               → applied (posting gone, can't re-apply)
+  5. Anything else / uncertain             → needs-review (safe re-queue)
 
 Usage:
     python3 check_applied.py --job-id 123456 --url https://www.linkedin.com/jobs/view/123456/
 
 Prints JSON to stdout:
-    {"status": "applied",        "notes": "confirmed"}
-    {"status": "needs-review",   "notes": "false positive: Easy Apply still active"}
-
-Exits 0 always; status field carries the outcome.
+    {"status": "applied",      "notes": "confirmed: ..."}
+    {"status": "needs-review", "notes": "false positive: ..."}
 """
 
 import argparse
@@ -25,19 +29,43 @@ HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
 
 NAV_TIMEOUT_MS = 30_000
+SETTLE_S       = 2.5     # wait for LinkedIn JS to hydrate before checking
 
-APPLIED_SEL = (
-    # LinkedIn marks the button area with 'Applied' text when already submitted
-    "button.jobs-apply-button:has-text('Applied'), "
-    ".post-apply-timeline, "
-    "span.artdeco-inline-feedback__message:has-text('applied'), "
-    "[aria-label*='Applied'], "
-    "span:has-text('Applied') + span"   # "Applied" label next to date
+# Redirected to login → session expired
+LOGIN_SEL = (
+    "form.login__form, "
+    "input[name='session_key'], "
+    "a[href*='/login']"
 )
 
+# Job no longer available
+REMOVED_SEL = (
+    "h1:has-text('This job is no longer available'), "
+    "div.jobs-details__not-found, "
+    "section:has-text('No longer accepting applications')"
+)
+
+# Easy Apply still active = application was NOT submitted
 EASY_APPLY_SEL = (
     "button.jobs-apply-button:has-text('Easy Apply'), "
-    "button[aria-label*='Easy Apply']"
+    "button[aria-label*='Easy Apply'], "
+    "button:has-text('Easy Apply')"
+)
+
+# Explicit confirmation the application went through
+APPLIED_SEL = (
+    # button text changes to 'Applied' after submission
+    "button.jobs-apply-button:has-text('Applied'), "
+    "button[aria-label*='Applied'], "
+    # post-apply timeline / success section LinkedIn renders
+    ".post-apply-timeline, "
+    ".post-apply-timeline__entity, "
+    # inline success feedback
+    ".artdeco-inline-feedback--success, "
+    # success modal (sometimes persists briefly)
+    "[data-test-modal-id='easy-apply-success-modal'], "
+    "h3:has-text('Application submitted'), "
+    "div:has-text('Your application was sent')"
 )
 
 
@@ -53,7 +81,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if not STORAGE_STATE.exists():
-        result("applied", "linkedin_storage_state.json missing — keeping applied")
+        result("needs-review", "linkedin_storage_state.json missing — re-login required")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
@@ -62,20 +90,29 @@ def main() -> None:
 
         try:
             page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
-            time.sleep(2)
+            time.sleep(SETTLE_S)
 
-            if page.query_selector(APPLIED_SEL):
-                result("applied", "confirmed: Applied badge found")
+            # 1. Session expired?
+            if "/login" in page.url or "/authwall" in page.url:
+                result("needs-review", "session expired — re-login and re-check")
 
+            # 2. Easy Apply still active = false positive
             if page.query_selector(EASY_APPLY_SEL):
                 result("needs-review", "false positive: Easy Apply button still active")
 
-            # Neither indicator found — could be external apply or page changed.
-            # Safe default: keep as applied rather than wrongly downgrading.
-            result("applied", "no Easy Apply button — presumed applied or external")
+            # 3. Explicit applied confirmation
+            if page.query_selector(APPLIED_SEL):
+                result("applied", "confirmed: Applied indicator found")
+
+            # 4. Job removed = application can't be re-submitted regardless
+            if page.query_selector(REMOVED_SEL):
+                result("applied", "job no longer available — keeping applied")
+
+            # 5. Uncertain — conservative default
+            result("needs-review", f"could not confirm application on {page.url}")
 
         except Exception as e:
-            result("applied", f"check error (keeping applied): {str(e)[:200]}")
+            result("needs-review", f"check error: {str(e)[:200]}")
         finally:
             browser.close()
 
