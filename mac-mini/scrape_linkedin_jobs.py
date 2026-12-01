@@ -38,10 +38,14 @@ SEARCH_URL_TMPL = (
     "https://www.linkedin.com/jobs/search-results/"
     "?keywords={keywords}&geoId={geo_id}&f_AL=true&sortBy=DD"
 )
-DEFAULT_GEO_ID = "105490917"  # New Zealand
+DEFAULT_GEO_IDS = ["105490917", "101165590", "102454443"]  # NZ, UK, Singapore
 GEO_IDS = {
     "new zealand": "105490917",
+    "nz":          "105490917",
     "united kingdom": "101165590",
+    "uk":          "101165590",
+    "singapore":   "102454443",
+    "sg":          "102454443",
 }
 
 NAV_TIMEOUT_MS  = 30_000
@@ -55,18 +59,22 @@ def fail(reason: str) -> None:
     sys.exit(0)
 
 
-def resolve_geo_id(location: str) -> str:
-    """Empty -> New Zealand; digits -> used as geoId; known name -> its geoId."""
+def resolve_geo_ids(location: str) -> list[str]:
+    """Empty -> NZ + UK + Singapore; comma-separated names/ids -> their geoIds."""
     loc = location.strip().strip("'\"")
     if not loc:
-        return DEFAULT_GEO_ID
-    if loc.isdigit():
-        return loc
-    geo = GEO_IDS.get(loc.lower())
-    if not geo:
-        fail(f"unknown location {location!r} — pass a numeric LinkedIn geoId "
-             f"or one of: {', '.join(GEO_IDS)}")
-    return geo
+        return DEFAULT_GEO_IDS
+    result = []
+    for part in [p.strip() for p in loc.split(",") if p.strip()]:
+        if part.isdigit():
+            result.append(part)
+        else:
+            geo = GEO_IDS.get(part.lower())
+            if not geo:
+                fail(f"unknown location {part!r} — pass numeric LinkedIn geoIds "
+                     f"or one of: {', '.join(GEO_IDS)}")
+            result.append(geo)
+    return result
 
 
 def parse_card(card) -> dict | None:
@@ -105,12 +113,9 @@ def main() -> None:
             "to create a persisted session, then copy or symlink it here"
         )
 
-    url = SEARCH_URL_TMPL.format(
-        keywords=args.keywords.replace(" ", "%20"),
-        geo_id=resolve_geo_id(args.location),
-    )
-
-    jobs: list[dict] = []
+    geo_ids = resolve_geo_ids(args.location)
+    keywords_enc = args.keywords.replace(" ", "%20")
+    all_jobs: dict[str, dict] = {}  # job_id -> job, deduped across locations
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
@@ -121,43 +126,39 @@ def main() -> None:
         page = context.new_page()
 
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
-            time.sleep(PAUSE_AFTER_NAV)
+            for geo_id in geo_ids:
+                url = SEARCH_URL_TMPL.format(keywords=keywords_enc, geo_id=geo_id)
+                page.goto(url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+                time.sleep(PAUSE_AFTER_NAV)
 
-            if "/login" in page.url or "/authwall" in page.url or "/checkpoint" in page.url:
-                fail("LinkedIn session expired — re-run login_linkedin.py on the Mac mini")
+                if "/login" in page.url or "/authwall" in page.url or "/checkpoint" in page.url:
+                    fail("LinkedIn session expired — re-run login_linkedin.py on the Mac mini")
 
-            # The results list is lazy-loaded: keep scrolling the last card
-            # into view until the card count stops growing.
-            cards = page.query_selector_all(CARD_SEL)
-            for _ in range(SCROLL_ROUNDS):
-                if not cards:
-                    break
-                cards[-1].scroll_into_view_if_needed()
-                time.sleep(1.5)
-                more = page.query_selector_all(CARD_SEL)
-                if len(more) == len(cards) or len(more) >= args.max:
+                cards = page.query_selector_all(CARD_SEL)
+                for _ in range(SCROLL_ROUNDS):
+                    if not cards:
+                        break
+                    cards[-1].scroll_into_view_if_needed()
+                    time.sleep(1.5)
+                    more = page.query_selector_all(CARD_SEL)
+                    if len(more) == len(cards) or len(more) >= args.max:
+                        cards = more
+                        break
                     cards = more
-                    break
-                cards = more
-            print(f"Found {len(cards)} cards on page", file=sys.stderr)
+                print(f"geoId={geo_id}: {len(cards)} cards", file=sys.stderr)
 
-            seen_ids: set[str] = set()
-            for card in cards:
-                job = parse_card(card)
-                if not job or job["job_id"] in seen_ids:
-                    continue
-                seen_ids.add(job["job_id"])
-                jobs.append(job)
-                if len(jobs) >= args.max:
-                    break
+                for card in cards:
+                    job = parse_card(card)
+                    if not job or job["job_id"] in all_jobs:
+                        continue
+                    all_jobs[job["job_id"]] = job
 
         except Exception as e:
             fail(str(e))
         finally:
             browser.close()
 
-    print(json.dumps(jobs))
+    print(json.dumps(list(all_jobs.values())))
 
 
 if __name__ == "__main__":
