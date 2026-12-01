@@ -11,6 +11,12 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 14:30 → Remote access to Mac mini via Chrome Remote Desktop
+
+Chrome Remote Desktop is now set up on the Mac mini (shows Online), as the route for remote re-login with `mac-mini/login_linkedin.py` when the LinkedIn session expires. This replaces the ARD/VNC attempt in the 2026-11-30 entry. A connection from another device, including screen permissions, is not yet verified. Setup details: `md-repo/crd/could/ASSET-2026Q4.md`.
+
+Open: `apply-jobs` remains scheduled daily at 09:00 UTC and has not yet run against real jobs.
+
 ## ASSET:py-job 2026-12-01 14:10 → Pipeline unblocked: Cloudflare 1010, LinkedIn re-login, scraper rewrite
 
 The two blockers from the 2026-11-30 entry are resolved and the scrape workflow now runs end to end (run 46550522319: 24 jobs scraped and published to the XLS repo). That entry's Cloudflare diagnosis was wrong. Error 1010 is Cloudflare's browser-signature block, which fires on the default `Python-urllib` User-Agent, so no Access service token was needed. `scrape_jobs.py` and `apply_jobs.py` now send `User-Agent: py-job-actions/1.0` via a shared `_auth_headers()` helper, with optional `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers used only when the `CF_ACCESS_CLIENT_ID` / `CF_ACCESS_CLIENT_SECRET` secrets are set (30f51a9). `publish-changes.sh` now skips target files that do not exist, so an empty scrape no longer fails the run (9fcb2e8).
