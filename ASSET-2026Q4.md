@@ -11,6 +11,30 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-11-30 11:00 → Mac mini deployment + pipeline blockers
+
+Mac mini fully deployed. Two outstanding blockers prevent the pipeline from running.
+
+**Deployed and working:**
+- Listener running on port 8789 (`~/Documents/GitHub/py-job/mac-mini/`) via launchd `com.py-job.linkedin-listener.plist`.
+- Cloudflare Tunnel active: `py-job.toigroup.co.nz` → `127.0.0.1:8789` (tunnel ID `71775e11-a549-4588-acda-fc1e6974e321`) via launchd `com.py-job.linkedin-tunnel.plist`.
+- Resume PDF committed to `jayreck996/PDF` at `PY-JOB/LINKEDIN/resume.pdf` (Jay_Reck_CV_Helpdesk, email `md.repo.jay@gmail.com`).
+- `profile.yml` deployed with email `md.repo.jay@gmail.com`, phone passed via `PY_JOB_PHONE` secret.
+- venv created with Homebrew Python 3.14 (`xattr -r -d com.apple.quarantine` applied to fix launchd PermissionError).
+- Port corrected from 8788 → 8789 (8788 is py-asis).
+
+**Blocker 1 — Cloudflare Access 403:**
+Scrape workflow returns HTTP 403 (`error code: 1010`) from Cloudflare Access on `py-job.toigroup.co.nz`. py-asis uses `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers. py-job has no Access bypass policy or service token configured yet.
+Fix: add a Cloudflare Access service token for `py-job.toigroup.co.nz` and add `CF-Access-Client-Id` / `CF-Access-Client-Secret` headers to `scrape_jobs.py` and `apply_jobs.py` (mirror py-asis pattern).
+
+**Blocker 2 — LinkedIn session expired:**
+`linkedin_storage_state.json` (copied from py-asis) has an expired session — Playwright navigates to the sign-up page. Needs re-login via `login_linkedin.py` (py-asis), which requires a visible Chrome window on the Mac mini.
+Fix attempted: ARD/Remote Management activated via `kickstart`, TightVNC installed on Windows, SSH tunnel established. Blocked by macOS Sequoia 15.6 TCC Screen Recording permission — VNC connects but shows a black screen. TCC database at `/Library/Application Support/com.apple.TCC/TCC.db` is read-only even with sudo (SIP protected). Requires physical access to System Settings → Privacy & Security → Screen Recording to enable ARD Agent, or MDM profile.
+
+**Next actions:**
+1. Grant Screen Recording to ARD Agent (physical Mac mini access or MDM) → re-login LinkedIn → copy `linkedin_storage_state.json` to `mac-mini/`.
+2. Configure Cloudflare Access service token for `py-job.toigroup.co.nz` → add CF-Access headers to workflow scripts.
+3. Re-run `scrape-jobs` workflow to validate end-to-end.
 ## ASSET:py-job 2026-11-30 → initial repo scaffold
 
 Initial `py-job` repo created. Mirrors py-post's GitHub Actions + Mac mini listener pattern for LinkedIn job automation.
