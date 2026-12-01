@@ -39,6 +39,7 @@ prefill:
   "how did you hear | how did you find | how did you learn about": "LinkedIn"
 
   # Optional fields — explicitly blank so the bot skips without blocking
+  "city or location | enter city":  ""   # autocomplete field; leave blank to avoid dropdown hang
   "photo":            ""
   "further comments": ""
   "additional information | anything else": ""
