@@ -22,7 +22,8 @@ SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
 CF_ACCESS_CLIENT_ID     = os.environ.get("CF_ACCESS_CLIENT_ID", "")
 CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
 JOBS_CSV       = Path(os.environ["JOBS_CSV"])
-RESUME_PDF     = Path(os.environ.get("RESUME_PDF", ""))
+_resume_env    = os.environ.get("RESUME_PDF", "")
+RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
 REQUEST_TIMEOUT = 300
@@ -65,9 +66,8 @@ def save_jobs(path: Path, rows: list):
 
 
 def load_resume_b64() -> str:
-    if RESUME_PDF.exists():
+    if RESUME_PDF and RESUME_PDF.is_file():
         return base64.b64encode(RESUME_PDF.read_bytes()).decode()
-    print(f"WARNING: resume not found at {RESUME_PDF} — applying without resume upload", flush=True)
     return ""
 
 

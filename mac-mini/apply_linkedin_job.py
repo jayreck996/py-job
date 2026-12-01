@@ -59,11 +59,16 @@ def load_profile() -> dict:
 
 
 def keyword_match(label: str, profile: dict) -> str | None:
-    """Return the configured answer whose keyword appears in label, or None."""
+    """Return the configured answer whose keyword appears in label, or None.
+
+    Keys support pipe-separated aliases: "salary expectation | expected salary": "65000"
+    matches if any alias is a substring of the label (case-insensitive).
+    """
     label_lower = label.lower()
     for keyword, answer in profile.get("screening_answers", {}).items():
-        if keyword.lower() in label_lower:
-            return str(answer)
+        for alias in keyword.split("|"):
+            if alias.strip().lower() in label_lower:
+                return str(answer)
     return None
 
 
