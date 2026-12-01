@@ -66,10 +66,12 @@
     .b-review   { background: #3d2a00; color: #d29922; }
     .b-failed   { background: #3d1215; color: #f85149; }
 
+    .job-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .job-title a { color: #58a6ff; text-decoration: none; font-weight: 500; }
     .job-title a:hover { text-decoration: underline; }
     .muted { color: #8b949e; font-size: 12px; }
-    .notes { color: #8b949e; font-size: 12px; max-width: 200px; word-break: break-word; }
+    .col-loc  { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notes    { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b949e; font-size: 12px; }
 
     .msg { text-align: center; padding: 56px; color: #8b949e; }
 
@@ -255,9 +257,9 @@
       const [bcls, blbl] = BADGE[j.status] ?? ['b-pending', j.status];
       return `<tr>
         <td><span class="badge ${bcls}">${blbl}</span></td>
-        <td class="job-title"><a href="${j.url}" target="_blank" rel="noopener">${j.title}</a></td>
+        <td class="job-title"><a href="${j.url}" target="_blank" rel="noopener" title="${j.title}">${j.title}</a></td>
         <td>${j.company}</td>
-        <td class="muted">${j.location||'—'}</td>
+        <td class="muted col-loc" title="${j.location||''}">${j.location||'—'}</td>
         <td class="muted">${fmtDate(j.scraped_at)}</td>
         <td class="muted">${fmtDate(j.applied_at)}</td>
         <td class="notes">${j.notes||''}</td>
