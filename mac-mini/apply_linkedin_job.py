@@ -61,14 +61,16 @@ def load_profile() -> dict:
 def keyword_match(label: str, profile: dict) -> str | None:
     """Return the configured answer whose keyword appears in label, or None.
 
-    Keys support pipe-separated aliases: "salary expectation | expected salary": "65000"
-    matches if any alias is a substring of the label (case-insensitive).
+    Checks `prefill` first (contact/identity fields), then `screening_answers`
+    (employer Q&A). Keys support pipe-separated aliases:
+      "salary expectation | expected salary": "65000"
     """
     label_lower = label.lower()
-    for keyword, answer in profile.get("screening_answers", {}).items():
-        for alias in keyword.split("|"):
-            if alias.strip().lower() in label_lower:
-                return str(answer)
+    for section in ("prefill", "screening_answers"):
+        for keyword, answer in profile.get(section, {}).items():
+            for alias in keyword.split("|"):
+                if alias.strip().lower() in label_lower:
+                    return str(answer)
     return None
 
 
@@ -111,9 +113,11 @@ def claude_answer(question: str, profile: dict) -> str | None:
 
 
 def answer_text_input(label: str, profile: dict) -> str | None:
-    """Try keyword match, then Claude, return None if neither works."""
+    """Try keyword match, then Claude, return None if neither works.
+    Returns "" for fields explicitly set to blank (optional fields to skip).
+    """
     ans = keyword_match(label, profile)
-    if ans:
+    if ans is not None:   # "" means "leave blank, don't block"
         return ans
     return claude_answer(label, profile)
 
@@ -234,11 +238,12 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             if not q_text:
                 continue
             answer = answer_text_input(q_text, profile)
-            if answer:
+            if answer is None:
+                return "needs-review"       # unanswerable — flag for manual review
+            elif answer:
                 inp.fill(answer)
                 time.sleep(0.3)
-            else:
-                return "needs-review"       # unanswerable question — flag for manual review
+            # else: "" = intentionally blank optional field, skip without blocking
 
         # ── Advance / submit ──────────────────────────────────────────────────
         submit_btn = modal.query_selector(

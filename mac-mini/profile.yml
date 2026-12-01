@@ -1,7 +1,7 @@
 # Jay's LinkedIn Easy Apply profile config.
 # Keyword-matched against screening question labels — case-insensitive substring match.
-# Non-sensitive only; phone is passed as a GitHub Secret via the apply endpoint.
-# Edit the values, then copy this file to the mac-mini directory next to apply_linkedin_job.py.
+# Keys support pipe-separated aliases: "key one | key two": "answer"
+# Non-sensitive fields only; phone is passed as a GitHub Secret via the apply endpoint.
 
 name:  Jay Reck
 email: md.repo.jay@gmail.com
@@ -18,74 +18,101 @@ education:
   institution:          Auckland University of Technology (AUT)
   expected_graduation:  2026
 
-# Common screening question answers.
-# Keys are substrings matched against the question label text (case-insensitive).
-# Values are what gets typed/selected. Add more as you encounter new questions.
+
+# ── Prefill ───────────────────────────────────────────────────────────────────
+# Standard identity/contact fields that appear on most Easy Apply forms.
+# Checked before screening_answers. Empty string ("") = optional field,
+# leave blank without triggering needs-review.
+prefill:
+
+  # Profile identity
+  "headline":                                    "IT Support & Full-Stack Dev | AUT BCIS Student"
+  "summary | about":                             "IT support and full-stack development intern with hands-on experience in service desk, enterprise systems, and software development (Node.js, React, Java). Completing a Bachelor of Computer and Information Sciences at AUT."
+  "cover letter":                                "I am a motivated IT support professional currently completing a Bachelor of Computer and Information Sciences at AUT. I have hands-on experience in service desk support, enterprise systems, and full-stack development, and I am genuinely enthusiastic about helping users and solving technical problems. I am a fast learner with strong communication skills and I am confident I would add value to your team."
+  "linkedin | linkedin profile | linkedin url":  "https://www.linkedin.com/in/jay-reck/"
+
+  # Location
+  "city | location (city)":                      "Auckland"
+
+  # Current employment
+  "current company | current employer":          "Transputec"
+  "current title | current role | current position | current job title": "Software Development Intern"
+
+  # Referral
+  "how did you hear | how did you find | how did you learn about": "LinkedIn"
+
+  # Optional fields — explicitly blank so the bot skips without blocking
+  "photo":            ""
+  "further comments": ""
+  "additional information | anything else": ""
+
+
+# ── Screening answers ─────────────────────────────────────────────────────────
+# Employer-specific Q&A. Checked after prefill.
 screening_answers:
 
-  # Work authorization
-  "authorized to work":          "Yes"
-  "work authorization":          "Yes"
-  "legally authorized":          "Yes"
-  "right to work":               "Yes"
-  "visa sponsorship":            "No"
-  "require sponsorship":         "No"
-  "require visa":                "No"
+  # Contact
+  "email address":  "md.repo.jay@gmail.com"
 
-  # Experience / education
-  "years of experience":         "2"
-  "years experience":            "2"
-  "highest level of education":  "Bachelor's Degree"
-  "degree":                      "Bachelor's Degree"
-  "bachelor":                    "Yes"
-  "currently enrolled":          "Yes"
-  "gpa":                         "Not applicable"
+  # Work authorisation — NZ / general
+  "authorized to work | legally authorized | work authorization": "Yes"
+  "right to work | legal right to work":         "Yes"
+  "currently based in new zealand":              "Yes"
+  "do you currently hold the legal right":       "Yes"
+  "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa": "No"
+
+  # Visa / work-status selects
+  "visa status":                                 "New Zealand Citizen"
+  "work status in new zealand | current work status in new zealand": "I am a New Zealand Citizen."
+  "right to work in australia":                  "I am a New Zealand Citizen"
 
   # Availability
-  "notice period":               "2 weeks"
-  "start date":                  "2 weeks notice"
-  "willing to relocate":         "Yes"
-  "full time":                   "Yes"
-  "part time":                   "Yes"
-  "shift work":                  "Yes"
-  "weekend":                     "Yes"
-  "overtime":                    "Yes"
+  "notice period":                               "2 weeks"
+  "start date":                                  "2 weeks notice"
+  "start immediately | fill this position urgently": "Yes"
+  "willing to relocate":                         "Yes"
+  "full time":  "Yes"
+  "part time":  "Yes"
+  "shift work": "Yes"
+  "weekend":    "Yes"
+  "overtime":   "Yes"
+  "comfortable commuting":                       "Yes"
 
-  # Contact info selects (LinkedIn requires these to be chosen even when pre-filled)
-  "email address":               "md.repo.jay@gmail.com"
+  # Salary — order matters: more specific keys first
+  "salary expectation currency":                 "GBP"
+  "salary expectation range | expectation range (gross": "20 000 - 29 000"
+  "salary expectation | expected salary | desired salary": "65000"
+  "current salary":                              "Not applicable"
+  "any further comments on the expected package | further comments on the expected package": ""
 
-  # Salary — Datacom requires a numerical figure; NZ service desk market rate
-  "salary expectation":          "65000"
-  "expected salary":             "65000"
-  "desired salary":              "65000"
-  "current salary":              "Not applicable"
+  # Experience / tools
+  "years of experience | years experience":      "2"
+  "years of professional working experience | professional working experience": "2-5 years"
+  "microsoft office | office 365 | microsoft powerpoint | microsoft word | microsoft excel | microsoft teams": "2"
+  "help desk experience | it support experience": "Yes"
+  "ticketing system":                            "Yes"
+  "customer service":                            "Yes"
+  "troubleshoot":                                "Yes"
+
+  # Education
+  "highest level of education | degree":         "Bachelor's Degree"
+  "bachelor":                                    "Yes"
+  "currently enrolled":                          "Yes"
+  "gpa":                                         "Not applicable"
 
   # Employment status
-  "currently employed":          "Yes"
+  "currently employed":                          "Yes"
 
-  # Language proficiency
-  "proficiency in english":      "Native or bilingual"
-  "english proficiency":         "Native or bilingual"
+  # Language
+  "proficiency in english | english proficiency": "Native or bilingual"
 
-  # DEI / accessibility (Datacom equal-opportunities question — optional field)
-  "perform at your best":        "No adjustments required."
-  "equal opportunit":            "No adjustments required."
-
-  # Diversity selects (Datacom)
-  "pronouns":                    "He/Him"
-  "māori or pasifika":           "No"
-  "right to work in australia":  "I am a New Zealand Citizen"
+  # DEI / accessibility
+  "perform at your best | equal opportunit":     "No adjustments required."
+  "pronouns":                                    "He/Him"
+  "māori or pasifika":                           "No"
+  "gender":                                      "I prefer not to say"
 
   # Background / compliance
-  # Review these before they're used — the defaults below are general;
-  # confirm they match your actual situation before the pipeline runs.
-  "background check":            "Yes"
-  "drug test":                   "Yes"
-  "criminal record":             "No"
-
-  # Service-desk specific
-  "help desk experience":        "Yes"
-  "it support experience":       "Yes"
-  "ticketing system":            "Yes"
-  "customer service":            "Yes"
-  "troubleshoot":                "Yes"
+  "background check":  "Yes"
+  "drug test":         "Yes"
+  "criminal record":   "No"
