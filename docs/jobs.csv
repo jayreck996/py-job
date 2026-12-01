@@ -2,7 +2,7 @@ job_id,title,company,location,url,status,scraped_at,applied_at,notes
 4487599189,Support Technician,First Focus,Auckland (Hybrid),https://www.linkedin.com/jobs/view/4487599189/,needs-review,2026-12-01T01:05:55Z,,
 4494312675,Service Desk,Ampstek,"Wellington, New Zealand (Hybrid)",https://www.linkedin.com/jobs/view/4494312675/,applied,2026-12-01T01:05:55Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
 4494320260,IT Service Desk Support,Ampstek,"Wellington, New Zealand (Hybrid)",https://www.linkedin.com/jobs/view/4494320260/,applied,2026-12-01T01:05:55Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
-4486936971,Customer Support Specialist,Kami,Auckland (Hybrid),https://www.linkedin.com/jobs/view/4486936971/,pending,2026-12-01T01:05:55Z,,false positive: Easy Apply button still active
+4486936971,Customer Support Specialist,Kami,Auckland (Hybrid),https://www.linkedin.com/jobs/view/4486936971/,needs-review,2026-12-01T01:05:55Z,,Easy Apply button not found on this job page
 4482780446,Technical Contact Centre Representative,Tribe Group,Auckland,https://www.linkedin.com/jobs/view/4482780446/,applied,2026-12-01T01:05:55Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
 4475532174,Systems Administrator,Tribe Group,Auckland,https://www.linkedin.com/jobs/view/4475532174/,applied,2026-12-01T01:05:55Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
 4487593489,Support Technician,First Focus,Wellington (Hybrid),https://www.linkedin.com/jobs/view/4487593489/,needs-review,2026-12-01T01:05:55Z,,
@@ -24,9 +24,9 @@ job_id,title,company,location,url,status,scraped_at,applied_at,notes
 4491096780,Junior Implementation Consultant,Orion Health,Christchurch (Hybrid),https://www.linkedin.com/jobs/view/4491096780/,needs-review,2026-12-01T01:05:55Z,,
 4492081790,Customer Coordinator - Part Time,Kā te Rama Switched On Group,Christchurch (On-site),https://www.linkedin.com/jobs/view/4492081790/,needs-review,2026-12-01T01:05:55Z,,
 4490990016,Service Delivery Manager,Datacom,Christchurch (Hybrid),https://www.linkedin.com/jobs/view/4490990016/,needs-review,2026-12-01T01:05:55Z,,
-4489344690,IT Assistant (Fully Remote),FindCore,United Kingdom (Remote),https://www.linkedin.com/jobs/view/4489344690/,pending,2026-12-01T01:50:12Z,,false positive: Easy Apply button still active
+4489344690,IT Assistant (Fully Remote),FindCore,United Kingdom (Remote),https://www.linkedin.com/jobs/view/4489344690/,needs-review,2026-12-01T01:50:12Z,,Easy Apply button not found on this job page
 4495988088,Entry-Level IT Support Engineer,Fortray Global Service Limited,"England, United Kingdom (On-site)",https://www.linkedin.com/jobs/view/4495988088/,needs-review,2026-12-01T01:50:12Z,,
-4496338036,Information Technology Support Analyst,Harrington Starr,United Kingdom (Remote),https://www.linkedin.com/jobs/view/4496338036/,pending,2026-12-01T01:50:12Z,,false positive: Easy Apply button still active
+4496338036,Information Technology Support Analyst,Harrington Starr,United Kingdom (Remote),https://www.linkedin.com/jobs/view/4496338036/,needs-review,2026-12-01T01:50:12Z,,Easy Apply button not found on this job page
 4492620336,Desktop Support,Stanford Black Limited,"London Area, United Kingdom (On-site)",https://www.linkedin.com/jobs/view/4492620336/,needs-review,2026-12-01T01:50:12Z,,
 4489555159,IT Service Desk Junior Analyst,Frasers Group,Shirebrook (On-site),https://www.linkedin.com/jobs/view/4489555159/,needs-review,2026-12-01T01:50:12Z,,
 4495015069,Desktop Support Specialist,Tata Consultancy Services,Bridgwater (On-site),https://www.linkedin.com/jobs/view/4495015069/,needs-review,2026-12-01T01:50:12Z,,
@@ -50,13 +50,13 @@ job_id,title,company,location,url,status,scraped_at,applied_at,notes
 4496351490,Desktop Support Technician,ABL Recruitment,Oxford (On-site),https://www.linkedin.com/jobs/view/4496351490/,needs-review,2026-12-01T01:50:12Z,,
 4495281101,Information Technology Support Specialist,Tata Technologies,Solihull (On-site),https://www.linkedin.com/jobs/view/4495281101/,applied,2026-12-01T01:50:12Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
 4487976900,Customer Service Technician,ASUS,Singapore (On-site),https://www.linkedin.com/jobs/view/4487976900/,needs-review,2026-12-01T01:50:12Z,,
-4496246380,Service Desk Technician (Level 1),"Sharon AI, Inc",Singapore (Remote),https://www.linkedin.com/jobs/view/4496246380/,pending,2026-12-01T01:50:12Z,,false positive: Easy Apply button still active
+4496246380,Service Desk Technician (Level 1),"Sharon AI, Inc",Singapore (Remote),https://www.linkedin.com/jobs/view/4496246380/,needs-review,2026-12-01T01:50:12Z,,Easy Apply button not found on this job page
 4492134278,Desktop Support Engineer,Tata Consultancy Services,Singapore (On-site),https://www.linkedin.com/jobs/view/4492134278/,needs-review,2026-12-01T01:50:12Z,,
 4471496515,Desktop Support Specialist,Stefanini Group,Singapore (On-site),https://www.linkedin.com/jobs/view/4471496515/,needs-review,2026-12-01T01:50:12Z,,
-4492598139,L1 Support Engineer,Hexaware Technologies,Singapore (On-site),https://www.linkedin.com/jobs/view/4492598139/,pending,2026-12-01T01:50:12Z,,false positive: Easy Apply button still active
+4492598139,L1 Support Engineer,Hexaware Technologies,Singapore (On-site),https://www.linkedin.com/jobs/view/4492598139/,needs-review,2026-12-01T01:50:12Z,,Easy Apply button not found on this job page
 4495008320,Desktop Support Engineer,HCLTech,Singapore (On-site),https://www.linkedin.com/jobs/view/4495008320/,needs-review,2026-12-01T01:50:12Z,,
 4426058329,Desktop/Service Desk Engineer,NCS Group,Singapore (On-site),https://www.linkedin.com/jobs/view/4426058329/,needs-review,2026-12-01T01:50:12Z,,
-4474302779,Desktop Support Specialist,Stefanini North America and APAC,Singapore (On-site),https://www.linkedin.com/jobs/view/4474302779/,pending,2026-12-01T01:50:12Z,,false positive: Easy Apply button still active
+4474302779,Desktop Support Specialist,Stefanini North America and APAC,Singapore (On-site),https://www.linkedin.com/jobs/view/4474302779/,needs-review,2026-12-01T01:50:12Z,,Easy Apply button not found on this job page
 4487241242,Information Technology Support Technician,FUNDA,Singapore (Hybrid),https://www.linkedin.com/jobs/view/4487241242/,applied,2026-12-01T01:50:12Z,2026-12-01T05:33:26Z,manually confirmed: Easy Apply button absent at check time — applied
 4493629165,IT Support Engineer,Meraki Group,Singapore (On-site),https://www.linkedin.com/jobs/view/4493629165/,needs-review,2026-12-01T01:50:12Z,,
 4492259553,Information Technology Support Engineer,ServiceOne Limited,Singapore (On-site),https://www.linkedin.com/jobs/view/4492259553/,needs-review,2026-12-01T01:50:12Z,,
