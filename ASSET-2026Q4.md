@@ -11,6 +11,36 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 07:35 → Three-script split, false-positive check, 13 jobs restored to applied
+
+**Architecture changes (this session):**
+
+1. `apply_jobs.py` split into three scripts with hardcoded run modes:
+   - `pending.py` (`RUN_MODE="pending"`) — daily bot retry queue
+   - `review.py` (`RUN_MODE="needs-review"`) — manual retry of flagged jobs
+   - `apply.py` — check mode: calls `/check` endpoint on Mac mini to verify applied status
+   Three matching workflows: `pending.yml` (daily cron 09:00 UTC + dispatch), `review.yml` (dispatch only), `apply.yml` (dispatch only).
+
+2. `failed` status eliminated from CSV. All `failed` returns from Mac mini coerced to `needs-review` in `pending.py`/`review.py`. Dashboard Flagged card counts both `needs-review` and `failed` rows.
+
+3. False-positive detection pipeline added:
+   - `mac-mini/check_applied.py` — Playwright script visiting each applied job page
+   - Logic: session expired → `needs-review`; Easy Apply button still active → `pending` (false positive); no Easy Apply button → `applied` (confirmed: LinkedIn removes button after submission)
+   - `mac-mini/listener.py` — new `/check` POST endpoint added alongside `/apply`
+   - `apply.py` (GH Actions) — calls `/check`, HTTP errors default to `pending` (not `applied`) to prevent false confirmations
+
+4. Dashboard improvements: dark/light mode toggle with localStorage persistence (light default), cell truncation on all table cells, stat card order: Total → Pending → Flagged → Applied.
+
+**Run results (this session):**
+- apply-check run (46598852778): 13/13 confirmed applied — new "no Easy Apply = applied" logic working end-to-end
+- pending run (46599122065): 6 false-positive pending jobs → all returned "Easy Apply button not found" → moved to needs-review. Possible account lockout — needs LinkedIn session check on Mac mini.
+
+**Manual CSV fix:**
+- 13 jobs downgraded to `pending` by a previous check run (old fallback logic) were manually restored to `applied` in both XLS and py-job repos (commits 334205b, 865c42b). The 6 confirmed false positives (Kami, FindCore, Harrington Starr, Sharon AI, Hexaware, Stefanini) remain `pending`.
+
+**Known bugs (open):**
+- CSS selector crash: `input[type='radio'][value='Bachelor's Degree']` — quote in answer value breaks `query_selector`. Affects SISL Global (4495292963). Needs CSS.escape or quote-stripping before selector construction.
+- LinkedIn account may be locked/session expired — all 6 pending jobs returned "Easy Apply button not found" in latest run. Re-login via Chrome Remote Desktop required before next pending run.
 ## ASSET:py-job 2026-12-01 05:50 → Datacom form fixes, run_mode dispatch, GitHub Pages dashboard
 
 **Bugs fixed this session (commits 85974c6 → 297ce0c):**
