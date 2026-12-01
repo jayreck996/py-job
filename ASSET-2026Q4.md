@@ -11,6 +11,17 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-01 02:38 → apply-jobs end-to-end verified: dialog selector fix
+
+**Bug fixed:** LinkedIn's Easy Apply modal uses a native `<dialog>` HTML element (not `div[role='dialog']` or `.artdeco-modal`). All prior Playwright selectors returned 0 results even though the modal was visually open. Debug script confirmed `tag=DIALOG` with no `role` attribute. Fix: added `dialog` as the first entry in `MODAL_SEL` in `mac-mini/apply_linkedin_job.py` (commit 7cdb220).
+
+**Test run results (run 46561786509, 10 jobs):**
+- `applied` × 4: Ampstek Service Desk, Kami Customer Support Specialist, Tribe Group Technical Contact Centre Rep, Tribe Group Systems Administrator
+- `needs-review` × 6: forms with unanswerable text questions (correct — modal was detected, pages navigated, flagged when Claude API not configured)
+- 64 jobs remain `pending` for daily runs
+
+**Pipeline status:** both `scrape-jobs` and `apply-jobs` workflows are fully operational. Daily schedule: scrape at 08:00 UTC, apply at 09:00 UTC.
+
 ## ASSET:py-job 2026-12-01 14:30 → Remote access to Mac mini via Chrome Remote Desktop
 
 Chrome Remote Desktop is now set up on the Mac mini (shows Online), as the route for remote re-login with `mac-mini/login_linkedin.py` when the LinkedIn session expires. This replaces the ARD/VNC attempt in the 2026-11-30 entry. A connection from another device, including screen permissions, is not yet verified. Setup details: `md-repo/crd/could/ASSET-2026Q4.md`.
