@@ -51,17 +51,15 @@ screening_answers:
   # Contact
   "email address":  "md.repo.jay@gmail.com"
 
-  # Work authorisation — NZ / general
+  # Work authorisation — specific selects first, then general text answers
+  "right to work in australia":                  "I am a New Zealand Citizen"
+  "work status in new zealand | current work status in new zealand": "I am a New Zealand Citizen."
+  "visa status":                                 "New Zealand Citizen"
   "authorized to work | legally authorized | work authorization": "Yes"
   "right to work | legal right to work":         "Yes"
   "currently based in new zealand":              "Yes"
   "do you currently hold the legal right":       "Yes"
   "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa": "No"
-
-  # Visa / work-status selects — more specific keys must come before broader ones
-  "right to work in australia":                  "I am a New Zealand Citizen"
-  "visa status":                                 "New Zealand Citizen"
-  "work status in new zealand | current work status in new zealand": "I am a New Zealand Citizen."
 
   # Availability
   "notice period":                               "2 weeks"
