@@ -52,20 +52,18 @@ EASY_APPLY_SEL = (
     "button:has-text('Easy Apply')"
 )
 
-# Explicit confirmation the application went through
+# Explicit confirmation the application went through.
+# LinkedIn shows an "Application status" section with "Application submitted"
+# and a "View resume" link after a successful Easy Apply submission.
 APPLIED_SEL = (
-    # button text changes to 'Applied' after submission
-    "button.jobs-apply-button:has-text('Applied'), "
-    "button[aria-label*='Applied'], "
-    # post-apply timeline / success section LinkedIn renders
-    ".post-apply-timeline, "
-    ".post-apply-timeline__entity, "
-    # inline success feedback
+    "a:has-text('View resume'), "               # most reliable — only appears post-submit
+    "h2:has-text('Application status'), "       # section heading
+    "li:has-text('Application submitted'), "    # timeline entry
+    "span:has-text('Application submitted'), "
+    # legacy / modal selectors kept as fallback
     ".artdeco-inline-feedback--success, "
-    # success modal (sometimes persists briefly)
     "[data-test-modal-id='easy-apply-success-modal'], "
-    "h3:has-text('Application submitted'), "
-    "div:has-text('Your application was sent')"
+    "h3:has-text('Application submitted')"
 )
 
 
@@ -108,8 +106,8 @@ def main() -> None:
             if page.query_selector(REMOVED_SEL):
                 result("applied", "job no longer available — keeping applied")
 
-            # 5. Uncertain — re-queue for bot retry
-            result("pending", f"could not confirm application on {page.url}")
+            # 5. Uncertain — human review safer than risking a duplicate application
+            result("needs-review", f"could not confirm application on {page.url}")
 
         except Exception as e:
             result("needs-review", f"check error: {str(e)[:200]}")
