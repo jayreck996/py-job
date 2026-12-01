@@ -72,9 +72,62 @@
     .notes { color: #8b949e; font-size: 12px; max-width: 200px; word-break: break-word; }
 
     .msg { text-align: center; padding: 56px; color: #8b949e; }
+
+    #gate {
+      position: fixed; inset: 0;
+      background: #0d1117;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100;
+    }
+    .gate-box {
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 12px;
+      padding: 36px 40px;
+      width: 100%; max-width: 360px;
+      text-align: center;
+    }
+    .gate-box h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+    .gate-box p  { font-size: 13px; color: #8b949e; margin-bottom: 24px; }
+    .gate-box input {
+      width: 100%;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e6edf3;
+      font-size: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .gate-box input:focus { border-color: #58a6ff; }
+    .gate-box input.err   { border-color: #f85149; }
+    .gate-box button {
+      width: 100%;
+      background: #238636;
+      border: none;
+      border-radius: 6px;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px;
+      cursor: pointer;
+    }
+    .gate-box button:hover { background: #2ea043; }
+    .gate-err { font-size: 12px; color: #f85149; margin-top: 8px; min-height: 16px; }
   </style>
 </head>
 <body>
+
+<div id="gate">
+  <div class="gate-box">
+    <h2>py-job dashboard</h2>
+    <p>Enter your email to continue</p>
+    <input id="gate-input" type="email" placeholder="you@example.com" autocomplete="email">
+    <button onclick="checkGate()">Continue</button>
+    <div class="gate-err" id="gate-err"></div>
+  </div>
+</div>
 
 <header>
   <svg width="20" height="20" viewBox="0 0 16 16" fill="#58a6ff">
@@ -184,23 +237,35 @@
     })
   );
 
-  fetch('jobs.csv')
-    .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-    .then(text => {
-      jobs = parseCSV(text);
-      document.getElementById('msg').style.display = 'none';
-      const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
-      if (newest) {
-        const d = new Date(newest);
-        document.getElementById('updated').textContent =
-          'Last data ' + d.toLocaleDateString('en-NZ', { day:'numeric', month:'short', year:'2-digit' });
-      }
-      renderStats();
-      renderTable();
-    })
-    .catch(() => {
-      document.getElementById('msg').textContent = 'Could not load jobs.csv';
-    });
+  function checkGate() {
+    const val = document.getElementById('gate-input').value.trim().toLowerCase();
+    if (val === 'md.repo.jay@gmail.com') {
+      document.getElementById('gate').style.display = 'none';
+      fetch('jobs.csv')
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(text => {
+          jobs = parseCSV(text);
+          document.getElementById('msg').style.display = 'none';
+          const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
+          if (newest) {
+            const d = new Date(newest);
+            document.getElementById('updated').textContent =
+              'Last data ' + d.toLocaleDateString('en-NZ', { day:'numeric', month:'short', year:'2-digit' });
+          }
+          renderStats();
+          renderTable();
+        })
+        .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; });
+    } else {
+      const inp = document.getElementById('gate-input');
+      inp.classList.add('err');
+      document.getElementById('gate-err').textContent = 'Email not recognised.';
+      inp.addEventListener('input', () => { inp.classList.remove('err'); document.getElementById('gate-err').textContent = ''; }, { once: true });
+    }
+  }
+
+  document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkGate(); });
+
 </script>
 </body>
 </html>
