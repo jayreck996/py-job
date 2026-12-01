@@ -5,125 +5,172 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>py-job — LinkedIn Applications</title>
   <style>
+    :root {
+      --c-bg:        #0d1117;
+      --c-surface:   #161b22;
+      --c-surface2:  #21262d;
+      --c-hover:     #1c2128;
+      --c-border:    #30363d;
+      --c-text:      #e6edf3;
+      --c-muted:     #8b949e;
+      --c-accent:    #58a6ff;
+      --c-green:     #3fb950;
+      --c-yellow:    #d29922;
+      --c-red:       #f85149;
+      --c-btn-green: #238636;
+      --c-btn-green-h: #2ea043;
+      --c-badge-applied-bg: #1a4a2e; --c-badge-applied-fg: #3fb950;
+      --c-badge-pending-bg: #0d2a4a; --c-badge-pending-fg: #58a6ff;
+      --c-badge-review-bg:  #3d2a00; --c-badge-review-fg:  #d29922;
+      --c-badge-failed-bg:  #3d1215; --c-badge-failed-fg:  #f85149;
+    }
+    [data-theme="light"] {
+      --c-bg:        #ffffff;
+      --c-surface:   #f6f8fa;
+      --c-surface2:  #eaeef2;
+      --c-hover:     #f3f6f9;
+      --c-border:    #d0d7de;
+      --c-text:      #1f2328;
+      --c-muted:     #636e7b;
+      --c-accent:    #0969da;
+      --c-green:     #1a7f37;
+      --c-yellow:    #9a6700;
+      --c-red:       #cf222e;
+      --c-btn-green: #1a7f37;
+      --c-btn-green-h: #218a3a;
+      --c-badge-applied-bg: #dafbe1; --c-badge-applied-fg: #1a7f37;
+      --c-badge-pending-bg: #ddf4ff; --c-badge-pending-fg: #0969da;
+      --c-badge-review-bg:  #fff8c5; --c-badge-review-fg:  #9a6700;
+      --c-badge-failed-bg:  #ffebe9; --c-badge-failed-fg:  #cf222e;
+    }
+
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0d1117;
-      color: #e6edf3;
+      background: var(--c-bg);
+      color: var(--c-text);
       min-height: 100vh;
+      transition: background .2s, color .2s;
     }
 
     header {
-      background: #161b22;
-      border-bottom: 1px solid #30363d;
+      background: var(--c-surface);
+      border-bottom: 1px solid var(--c-border);
       padding: 16px 24px;
       display: flex;
       align-items: center;
       gap: 12px;
     }
     header h1 { font-size: 16px; font-weight: 600; }
-    header .sub { font-size: 13px; color: #8b949e; margin-left: auto; }
+    header .sub { font-size: 13px; color: var(--c-muted); margin-left: auto; }
+    .logo { fill: var(--c-accent); flex-shrink: 0; }
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
     .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
     .stat-card {
-      background: #161b22;
-      border: 1px solid #30363d;
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
       border-radius: 8px;
       padding: 14px 20px;
       min-width: 110px;
       cursor: pointer;
       transition: border-color .15s;
     }
-    .stat-card:hover, .stat-card.active { border-color: #58a6ff; }
+    .stat-card:hover, .stat-card.active { border-color: var(--c-accent); }
     .stat-card .count { font-size: 24px; font-weight: 700; line-height: 1; margin-bottom: 4px; }
-    .stat-card .label { font-size: 12px; color: #8b949e; text-transform: uppercase; letter-spacing: .04em; }
-    .stat-card.s-all     .count { color: #e6edf3; }
-    .stat-card.s-applied .count { color: #3fb950; }
-    .stat-card.s-pending .count { color: #58a6ff; }
-    .stat-card.s-review  .count { color: #d29922; }
-    .stat-card.s-failed  .count { color: #f85149; }
+    .stat-card .label { font-size: 12px; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; }
+    .stat-card.s-all     .count { color: var(--c-text); }
+    .stat-card.s-applied .count { color: var(--c-green); }
+    .stat-card.s-pending .count { color: var(--c-accent); }
+    .stat-card.s-review  .count { color: var(--c-yellow); }
 
-    .table-wrap { background: #161b22; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+    .table-wrap { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    thead { background: #21262d; }
+    thead { background: var(--c-surface2); }
     th {
-      padding: 10px 14px; text-align: left; font-weight: 600; color: #8b949e;
+      padding: 10px 14px; text-align: left; font-weight: 600; color: var(--c-muted);
       white-space: nowrap; cursor: pointer; user-select: none;
     }
-    th:hover { color: #e6edf3; }
-    td { padding: 10px 14px; border-top: 1px solid #21262d; vertical-align: top; }
-    tr:hover td { background: #1c2128; }
+    th:hover { color: var(--c-text); }
+    td { padding: 10px 14px; border-top: 1px solid var(--c-surface2); vertical-align: middle; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    tr:hover td { background: var(--c-hover); }
 
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 12px;
       font-size: 11px; font-weight: 600; white-space: nowrap;
     }
-    .b-applied  { background: #1a4a2e; color: #3fb950; }
-    .b-pending  { background: #0d2a4a; color: #58a6ff; }
-    .b-review   { background: #3d2a00; color: #d29922; }
-    .b-failed   { background: #3d1215; color: #f85149; }
+    .b-applied  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
+    .b-pending  { background: var(--c-badge-pending-bg); color: var(--c-badge-pending-fg); }
+    .b-review   { background: var(--c-badge-review-bg);  color: var(--c-badge-review-fg); }
+    .b-failed   { background: var(--c-badge-failed-bg);  color: var(--c-badge-failed-fg); }
 
     .job-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .job-title a { color: #58a6ff; text-decoration: none; font-weight: 500; }
+    .job-title a { color: var(--c-accent); text-decoration: none; font-weight: 500; }
     .job-title a:hover { text-decoration: underline; }
-    .muted { color: #8b949e; font-size: 12px; }
-    .col-loc  { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .notes    { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8b949e; font-size: 12px; }
+    .muted { color: var(--c-muted); font-size: 12px; }
+    .col-loc { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notes   { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-muted); font-size: 12px; }
 
-    .msg { text-align: center; padding: 56px; color: #8b949e; }
+    .msg { text-align: center; padding: 56px; color: var(--c-muted); }
 
     .toolbar {
       display: flex; align-items: center; justify-content: flex-end;
       margin-bottom: 10px; gap: 8px;
     }
-    .toolbar label { font-size: 12px; color: #8b949e; }
-    .toolbar select {
-      background: #161b22;
-      border: 1px solid #30363d;
+    .btn-refresh, .btn-theme {
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
       border-radius: 6px;
-      color: #e6edf3;
-      font-size: 13px;
-      padding: 5px 10px;
+      color: var(--c-muted);
       cursor: pointer;
-      outline: none;
+      display: flex; align-items: center; gap: 6px;
+      transition: border-color .15s, color .15s;
     }
-    .toolbar select:focus { border-color: #58a6ff; }
+    .btn-refresh { font-size: 12px; padding: 5px 12px; }
+    .btn-theme   { padding: 5px 8px; }
+    .btn-refresh:hover, .btn-theme:hover { border-color: var(--c-accent); color: var(--c-text); }
+    .btn-refresh.spinning svg { animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* sun shown in dark mode, moon shown in light mode */
+    .icon-moon { display: none; }
+    [data-theme="light"] .icon-sun  { display: none; }
+    [data-theme="light"] .icon-moon { display: block; }
 
     #gate {
       position: fixed; inset: 0;
-      background: #0d1117;
+      background: var(--c-bg);
       display: flex; align-items: center; justify-content: center;
       z-index: 100;
     }
     .gate-box {
-      background: #161b22;
-      border: 1px solid #30363d;
+      background: var(--c-surface);
+      border: 1px solid var(--c-border);
       border-radius: 12px;
       padding: 36px 40px;
       width: 100%; max-width: 360px;
       text-align: center;
     }
     .gate-box h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-    .gate-box p  { font-size: 13px; color: #8b949e; margin-bottom: 24px; }
+    .gate-box p  { font-size: 13px; color: var(--c-muted); margin-bottom: 24px; }
     .gate-box input {
       width: 100%;
-      background: #0d1117;
-      border: 1px solid #30363d;
+      background: var(--c-bg);
+      border: 1px solid var(--c-border);
       border-radius: 6px;
-      color: #e6edf3;
+      color: var(--c-text);
       font-size: 14px;
       padding: 10px 12px;
       margin-bottom: 12px;
       outline: none;
     }
-    .gate-box input:focus { border-color: #58a6ff; }
-    .gate-box input.err   { border-color: #f85149; }
+    .gate-box input:focus { border-color: var(--c-accent); }
+    .gate-box input.err   { border-color: var(--c-red); }
     .gate-box button {
       width: 100%;
-      background: #238636;
+      background: var(--c-btn-green);
       border: none;
       border-radius: 6px;
       color: #fff;
@@ -132,8 +179,8 @@
       padding: 10px;
       cursor: pointer;
     }
-    .gate-box button:hover { background: #2ea043; }
-    .gate-err { font-size: 12px; color: #f85149; margin-top: 8px; min-height: 16px; }
+    .gate-box button:hover { background: var(--c-btn-green-h); }
+    .gate-err { font-size: 12px; color: var(--c-red); margin-top: 8px; min-height: 16px; }
   </style>
 </head>
 <body>
@@ -149,25 +196,33 @@
 </div>
 
 <header>
-  <svg width="20" height="20" viewBox="0 0 16 16" fill="#58a6ff">
+  <svg class="logo" width="20" height="20" viewBox="0 0 16 16">
     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
   </svg>
   <h1>py-job / LinkedIn Applications</h1>
   <span class="sub" id="updated"></span>
+  <button class="btn-theme" onclick="toggleTheme()" title="Toggle light/dark">
+    <!-- sun: visible in dark mode → click to go light -->
+    <svg class="icon-sun" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0zm0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13zm8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5zM3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8zm10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0zm-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0zm9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707zM4.464 4.465a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .708z"/>
+    </svg>
+    <!-- moon: visible in light mode → click to go dark -->
+    <svg class="icon-moon" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+      <path d="M6 .278a.768.768 0 0 1 .08.858 7.208 7.208 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277.527 0 1.04-.055 1.533-.16a.787.787 0 0 1 .81.316.733.733 0 0 1-.031.893A8.349 8.349 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.752.752 0 0 1 6 .278z"/>
+    </svg>
+  </button>
 </header>
 
 <div class="container">
   <div class="stats" id="stats"></div>
   <div class="toolbar">
-    <label for="sort-sel">Sort by</label>
-    <select id="sort-sel" onchange="onSortChange(this.value)">
-      <option value="scraped_at:desc">Scraped (newest)</option>
-      <option value="scraped_at:asc">Scraped (oldest)</option>
-      <option value="applied_at:desc">Applied (newest)</option>
-      <option value="status:asc">Status</option>
-      <option value="company:asc">Company A–Z</option>
-      <option value="title:asc">Job title A–Z</option>
-    </select>
+    <button class="btn-refresh" id="refresh-btn" onclick="loadData()">
+      <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+      </svg>
+      Refresh
+    </button>
   </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
@@ -195,8 +250,8 @@
     'needs-review': ['b-review',   'Needs review'],
     failed:         ['b-failed',   'Failed'],
   };
-  const CARD_CLS = { all:'s-all', applied:'s-applied', pending:'s-pending', 'needs-review':'s-review', failed:'s-failed' };
-  const CARD_LBL = { all:'Total', applied:'Applied', pending:'Pending', 'needs-review':'Flagged', failed:'Failed' };
+  const CARD_CLS = { all:'s-all', pending:'s-pending', 'needs-review':'s-review', applied:'s-applied' };
+  const CARD_LBL = { all:'Total', pending:'Pending', 'needs-review':'Flagged', applied:'Applied' };
 
   function splitLine(line) {
     const out = []; let cur = '', q = false, i = 0;
@@ -232,8 +287,12 @@
   }
 
   function renderStats() {
-    const c = { all: jobs.length, applied:0, pending:0, 'needs-review':0, failed:0 };
-    jobs.forEach(j => { if (c[j.status] !== undefined) c[j.status]++; });
+    const c = {
+      all:            jobs.length,
+      pending:        jobs.filter(j => j.status === 'pending').length,
+      'needs-review': jobs.filter(j => j.status === 'needs-review' || j.status === 'failed').length,
+      applied:        jobs.filter(j => j.status === 'applied').length,
+    };
     document.getElementById('stats').innerHTML = Object.keys(CARD_LBL).map(k =>
       `<div class="stat-card ${CARD_CLS[k]}${filter===k?' active':''}" onclick="setFilter('${k}')">
         <div class="count">${c[k]??0}</div>
@@ -244,7 +303,11 @@
 
   function renderTable() {
     const rows = jobs
-      .filter(j => filter === 'all' || j.status === filter)
+      .filter(j => {
+        if (filter === 'all') return true;
+        if (filter === 'needs-review') return j.status === 'needs-review' || j.status === 'failed';
+        return j.status === filter;
+      })
       .sort((a, b) => {
         const av = (a[sortK]||'').toLowerCase(), bv = (b[sortK]||'').toLowerCase();
         return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
@@ -258,54 +321,76 @@
       return `<tr>
         <td><span class="badge ${bcls}">${blbl}</span></td>
         <td class="job-title"><a href="${j.url}" target="_blank" rel="noopener" title="${j.title}">${j.title}</a></td>
-        <td>${j.company}</td>
+        <td title="${j.company}">${j.company}</td>
         <td class="muted col-loc" title="${j.location||''}">${j.location||'—'}</td>
         <td class="muted">${fmtDate(j.scraped_at)}</td>
         <td class="muted">${fmtDate(j.applied_at)}</td>
-        <td class="notes">${j.notes||''}</td>
+        <td class="notes" title="${j.notes||''}">${j.notes||''}</td>
       </tr>`;
     }).join('');
   }
 
   function setFilter(f) { filter = f; renderStats(); renderTable(); }
 
-  function onSortChange(val) {
-    const [k, dir] = val.split(':');
-    sortK = k; sortAsc = dir === 'asc';
-    renderTable();
-  }
-
   document.querySelectorAll('th[data-k]').forEach(th =>
     th.addEventListener('click', () => {
       const k = th.dataset.k;
       sortAsc = sortK === k ? !sortAsc : true;
       sortK = k;
-      const sel = document.getElementById('sort-sel');
-      const match = `${k}:${sortAsc ? 'asc' : 'desc'}`;
-      for (const opt of sel.options) { if (opt.value === match) { sel.value = match; break; } }
       renderTable();
     })
   );
 
+  function loadData() {
+    const btn = document.getElementById('refresh-btn');
+    btn.classList.add('spinning');
+    fetch('jobs.csv?t=' + Date.now())
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(text => {
+        jobs = parseCSV(text);
+        document.getElementById('msg').style.display = 'none';
+        const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
+        if (newest) {
+          const d = new Date(newest);
+          document.getElementById('updated').textContent =
+            'Last data ' + d.toLocaleDateString('en-NZ', { day:'numeric', month:'short', year:'2-digit' });
+        }
+        renderStats();
+        renderTable();
+      })
+      .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; })
+      .finally(() => btn.classList.remove('spinning'));
+  }
+
+  // ── Theme ────────────────────────────────────────────────────────────────
+  const THEME_KEY = 'pyjob_theme';
+
+  function applyTheme(t) {
+    if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    else               document.documentElement.removeAttribute('data-theme');
+  }
+
+  function toggleTheme() {
+    const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    localStorage.setItem(THEME_KEY, next);
+  }
+
+  applyTheme(localStorage.getItem(THEME_KEY) || 'light');
+
+  // ── Gate ─────────────────────────────────────────────────────────────────
+  const GATE_KEY = 'pyjob_auth';
+
+  function openDashboard() {
+    document.getElementById('gate').style.display = 'none';
+    loadData();
+  }
+
   function checkGate() {
     const val = document.getElementById('gate-input').value.trim().toLowerCase();
     if (val === 'md.repo.jay@gmail.com') {
-      document.getElementById('gate').style.display = 'none';
-      fetch('jobs.csv')
-        .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
-        .then(text => {
-          jobs = parseCSV(text);
-          document.getElementById('msg').style.display = 'none';
-          const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
-          if (newest) {
-            const d = new Date(newest);
-            document.getElementById('updated').textContent =
-              'Last data ' + d.toLocaleDateString('en-NZ', { day:'numeric', month:'short', year:'2-digit' });
-          }
-          renderStats();
-          renderTable();
-        })
-        .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; });
+      localStorage.setItem(GATE_KEY, val);
+      openDashboard();
     } else {
       const inp = document.getElementById('gate-input');
       inp.classList.add('err');
@@ -316,6 +401,7 @@
 
   document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkGate(); });
 
+  if (localStorage.getItem(GATE_KEY) === 'md.repo.jay@gmail.com') openDashboard();
 </script>
 </body>
 </html>

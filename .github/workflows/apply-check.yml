@@ -1,36 +1,18 @@
-name: apply-jobs
+name: apply-check
 
-# Step 2 (write): daily LinkedIn Easy Apply submission.
-# Runs 1 hour after scrape-jobs to give the CSV time to settle.
-# Reads pending rows from XLS/PY-JOB/LINKEDIN/jobs.csv, calls the Mac mini
-# POST /apply endpoint for each (up to apply_cap_per_run), and writes back
-# the result status: applied | needs-review | failed.
-#
-# run_mode:
-#   pending      (default/cron) — process jobs with status "pending"
-#   needs-review                — retry jobs previously flagged as needs-review
+# Verifies applied jobs are genuine (no false positives).
+# Visits each applied job page; if Easy Apply is still active the job is
+# downgraded to needs-review. Manual dispatch only.
 
 on:
-  schedule:
-    - cron: "0 9 * * *"   # daily 09:00 UTC (1 hr after scrape-jobs)
-  workflow_dispatch:
-    inputs:
-      run_mode:
-        description: 'Job stage to process'
-        required: false
-        default: 'pending'
-        type: choice
-        options:
-          - pending
-          - needs-review
+  workflow_dispatch: {}
 
 permissions:
   contents: write
 
 jobs:
-  apply:
+  check:
     runs-on: ubuntu-latest
-
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,17 +46,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.XLS_PAT }}
 
-      - name: Apply to pending jobs
+      - name: Check applied jobs for false positives
         env:
-          APPLY_URL:     ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
-          SHARED_SECRET: ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
+          APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
+          SHARED_SECRET:           ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          JOBS_CSV:      ${{ steps.cfg.outputs.jobs_csv }}
-          APPLY_CAP:     ${{ steps.cfg.outputs.apply_cap }}
-          PHONE:         ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
-          RUN_MODE:      ${{ inputs.run_mode || 'pending' }}
-        run: python3 .github/scripts/apply_jobs.py
+          JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
+          APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
+        run: python3 .github/scripts/check_applied.py
 
       - name: Publish updated jobs CSV
         run: |
@@ -82,7 +62,7 @@ jobs:
           checkout="${{ steps.cfg.outputs.xls_checkout_path }}"
           bash .github/scripts/publish-changes.sh \
             "$checkout" \
-            "chore(apply-jobs): update statuses $(date -u +%Y-%m-%d)" \
+            "chore(apply-check): verify applied $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
       - name: Publish docs/jobs.csv
@@ -91,5 +71,9 @@ jobs:
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add docs/jobs.csv
-          git diff --cached --quiet || git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push
+          git diff --cached --quiet && exit 0
+          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for i in 1 2 3; do
+            git push && break
+            git pull --rebase origin main
+          done

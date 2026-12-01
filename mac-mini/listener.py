@@ -10,12 +10,16 @@ Endpoints:
 
   POST /apply   body: {"job_id": "...", "url": "...", "phone": "..."}
        → runs apply_linkedin_job.py (Playwright, Easy Apply form flow)
-         returns JSON: {"status": "applied"|"needs-review"|"failed", "notes": "..."}
+         returns JSON: {"status": "applied"|"needs-review", "notes": "..."}
+
+  POST /check   body: {"job_id": "...", "url": "..."}
+       → runs check_applied.py (Playwright, visits job page, checks Applied badge)
+         returns JSON: {"status": "applied"|"needs-review", "notes": "..."}
 
 Auth: X-Listener-Secret header + Cloudflare Access (same pattern as py-asis).
 Requests are serialized — one browser session at a time.
 
-Deploy next to scrape_linkedin_jobs.py and apply_linkedin_job.py.
+Deploy next to scrape_linkedin_jobs.py, apply_linkedin_job.py, check_applied.py.
 Requires .env with LISTENER_SHARED_SECRET (and optionally ANTHROPIC_API_KEY
 for Claude-assisted screening question answers — see apply_linkedin_job.py).
 See com.py-job.listener.plist.template for launchd setup.
@@ -141,7 +145,7 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
         )
     except subprocess.TimeoutExpired:
         log(f"apply job_id={job_id} TIMEOUT after {APPLY_TIMEOUT_SECONDS}s")
-        return 200, json.dumps({"status": "failed", "notes": "apply timed out"})
+        return 200, json.dumps({"status": "needs-review", "notes": "apply timed out"})
     finally:
         if tmp_resume:
             try:
@@ -151,15 +155,44 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
 
     if proc.returncode != 0:
         log(f"apply job_id={job_id} exited {proc.returncode}: {proc.stderr[-500:]}")
-        return 200, json.dumps({"status": "failed", "notes": proc.stderr[-300:]})
+        return 200, json.dumps({"status": "needs-review", "notes": proc.stderr[-300:]})
 
     output = proc.stdout.strip()
     try:
         result = json.loads(output)
     except json.JSONDecodeError:
-        return 200, json.dumps({"status": "failed", "notes": "non-JSON output from apply script"})
+        return 200, json.dumps({"status": "needs-review", "notes": "non-JSON output from apply script"})
 
     log(f"apply job_id={job_id} → {result.get('status')}")
+    return 200, output
+
+
+def run_check(job_id: str, url: str) -> tuple:
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(HERE / "check_applied.py"),
+             "--job-id", job_id,
+             "--url",    url],
+            cwd=str(HERE),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        log(f"check job_id={job_id} TIMEOUT")
+        return 200, json.dumps({"status": "applied", "notes": "check timed out — keeping applied"})
+
+    if proc.returncode != 0:
+        log(f"check job_id={job_id} exited {proc.returncode}: {proc.stderr[-300:]}")
+        return 200, json.dumps({"status": "applied", "notes": "check script error — keeping applied"})
+
+    output = proc.stdout.strip()
+    try:
+        result = json.loads(output)
+    except json.JSONDecodeError:
+        return 200, json.dumps({"status": "applied", "notes": "non-JSON output from check script"})
+
+    log(f"check job_id={job_id} → {result.get('status')}")
     return 200, output
 
 
@@ -196,7 +229,8 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(status, body)
 
     def do_POST(self):
-        if urlparse(self.path).path != "/apply":
+        path = urlparse(self.path).path
+        if path not in ("/apply", "/check"):
             self.send_response(404)
             self.end_headers()
             return
@@ -213,17 +247,23 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, '{"error": "not valid JSON"}')
             return
 
-        job_id     = body.get("job_id",     "")
-        url        = body.get("url",        "")
-        phone      = body.get("phone",      "")
-        resume_b64 = body.get("resume_b64", "")
+        job_id = body.get("job_id", "")
+        url    = body.get("url",    "")
         if not job_id or not url:
             self._send_json(400, '{"error": "job_id and url are required"}')
             return
 
-        log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'}")
-        with _run_lock:
-            status, out = run_apply(job_id, url, phone, resume_b64)
+        if path == "/check":
+            log(f"check request job_id={job_id}")
+            with _run_lock:
+                status, out = run_check(job_id, url)
+        else:
+            phone      = body.get("phone",      "")
+            resume_b64 = body.get("resume_b64", "")
+            log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'}")
+            with _run_lock:
+                status, out = run_apply(job_id, url, phone, resume_b64)
+
         self._send_json(status, out)
 
     def log_message(self, fmt, *args):

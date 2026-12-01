@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""
+Called by apply-jobs.yml when run_mode=applied.
+
+Re-visits each job marked 'applied' and asks the Mac mini to confirm the
+application is registered on LinkedIn. False positives (Easy Apply button
+still active) are downgraded to needs-review.
+"""
+
+import csv
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+APPLY_URL      = os.environ["APPLY_URL"]
+# /apply → /check  (same base, different endpoint)
+CHECK_URL      = APPLY_URL[: APPLY_URL.rfind("/")] + "/check"
+SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
+CF_ACCESS_CLIENT_ID     = os.environ.get("CF_ACCESS_CLIENT_ID", "")
+CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
+JOBS_CSV       = Path(os.environ["JOBS_CSV"])
+CHECK_CAP      = int(os.environ.get("APPLY_CAP", "0"))
+REQUEST_TIMEOUT = 90
+
+FIELDNAMES = [
+    "job_id", "title", "company", "location", "url",
+    "status", "scraped_at", "applied_at", "notes",
+]
+
+
+def _auth_headers() -> dict:
+    headers = {"User-Agent": "py-job-actions/1.0"}
+    if SHARED_SECRET:
+        headers["X-Listener-Secret"] = SHARED_SECRET
+    if CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET:
+        headers["CF-Access-Client-Id"] = CF_ACCESS_CLIENT_ID
+        headers["CF-Access-Client-Secret"] = CF_ACCESS_CLIENT_SECRET
+    return headers
+
+
+def check_one(job: dict) -> dict:
+    payload = json.dumps({"job_id": job["job_id"], "url": job["url"]}).encode()
+    headers = _auth_headers()
+    headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(CHECK_URL, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+            result = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")[:200]
+        return {"status": "applied", "notes": f"check HTTP {e.code}: {body}"}
+    except Exception as e:
+        return {"status": "applied", "notes": f"check request failed: {str(e)[:200]}"}
+
+    if not isinstance(result, dict):
+        return {"status": "applied", "notes": "unexpected check response"}
+    return result
+
+
+def main():
+    if not JOBS_CSV.exists():
+        print("No CSV found — nothing to check.")
+        return
+
+    with JOBS_CSV.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+
+    applied = [r for r in rows if r.get("status") == "applied"]
+    to_check = applied if CHECK_CAP <= 0 else applied[:CHECK_CAP]
+    print(f"Mode: applied | checking {len(to_check)} applied jobs", flush=True)
+
+    rows_by_id = {r["job_id"]: r for r in rows}
+    confirmed = flagged = 0
+
+    for job in to_check:
+        label = f"{job['title']} @ {job['company']} ({job['job_id']})"
+        print(f"Checking: {label}", flush=True)
+
+        result = check_one(job)
+        status = result.get("status", "applied")
+        notes  = result.get("notes", "")
+
+        if status == "needs-review":
+            rows_by_id[job["job_id"]]["status"] = "needs-review"
+            rows_by_id[job["job_id"]]["notes"]  = notes[:500]
+            flagged += 1
+            print(f"  → false positive: {notes[:100]}", flush=True)
+        else:
+            confirmed += 1
+            print(f"  → confirmed applied", flush=True)
+
+    print(f"\nResults: {confirmed} confirmed applied, {flagged} false positives → needs-review")
+
+    with JOBS_CSV.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        writer.writeheader()
+        writer.writerows(rows_by_id.values())
+    print(f"CSV updated: {JOBS_CSV}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

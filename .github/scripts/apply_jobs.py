@@ -88,12 +88,15 @@ def apply_one(job: dict, resume_b64: str) -> dict:
             result = json.loads(resp.read())
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")[:300]
-        return {"status": "failed", "notes": f"HTTP {e.code}: {body}"}
+        return {"status": "needs-review", "notes": f"HTTP {e.code}: {body}"}
     except Exception as e:
-        return {"status": "failed", "notes": str(e)[:300]}
+        return {"status": "needs-review", "notes": str(e)[:300]}
 
     if not isinstance(result, dict):
-        return {"status": "failed", "notes": "unexpected response from apply endpoint"}
+        return {"status": "needs-review", "notes": "unexpected response from apply endpoint"}
+    # coerce any "failed" the Mac mini returns into needs-review so CSV stays clean
+    if result.get("status") == "failed":
+        result["status"] = "needs-review"
     return result
 
 
@@ -109,7 +112,7 @@ def main():
     to_apply = pending if APPLY_CAP <= 0 else pending[:APPLY_CAP]
     rows_by_id = {r["job_id"]: r for r in rows}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    applied = failed = flagged = 0
+    applied = flagged = 0
     resume_b64 = load_resume_b64()
 
     for job in to_apply:
@@ -117,7 +120,7 @@ def main():
         print(f"Applying: {label}", flush=True)
 
         result = apply_one(job, resume_b64)
-        status = result.get("status", "failed")
+        status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
 
         rows_by_id[job["job_id"]]["status"] = status
@@ -126,14 +129,11 @@ def main():
             rows_by_id[job["job_id"]]["applied_at"] = now
             applied += 1
             print(f"  → applied", flush=True)
-        elif status == "needs-review":
+        else:
             flagged += 1
             print(f"  → needs-review: {notes[:100]}", flush=True)
-        else:
-            failed += 1
-            print(f"  → failed: {notes[:100]}", flush=True)
 
-    print(f"\nResults: {applied} applied, {flagged} needs-review, {failed} failed")
+    print(f"\nResults: {applied} applied, {flagged} needs-review")
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
 
