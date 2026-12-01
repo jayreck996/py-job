@@ -96,9 +96,9 @@ def main() -> None:
             if "/login" in page.url or "/authwall" in page.url:
                 result("needs-review", "session expired — re-login and re-check")
 
-            # 2. Easy Apply still active = false positive
+            # 2. Easy Apply still active = false positive → re-queue for bot retry
             if page.query_selector(EASY_APPLY_SEL):
-                result("needs-review", "false positive: Easy Apply button still active")
+                result("pending", "false positive: Easy Apply button still active")
 
             # 3. Explicit applied confirmation
             if page.query_selector(APPLIED_SEL):
@@ -108,8 +108,8 @@ def main() -> None:
             if page.query_selector(REMOVED_SEL):
                 result("applied", "job no longer available — keeping applied")
 
-            # 5. Uncertain — conservative default
-            result("needs-review", f"could not confirm application on {page.url}")
+            # 5. Uncertain — re-queue for bot retry
+            result("pending", f"could not confirm application on {page.url}")
 
         except Exception as e:
             result("needs-review", f"check error: {str(e)[:200]}")

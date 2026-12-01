@@ -83,16 +83,18 @@ def main():
         status = result.get("status", "applied")
         notes  = result.get("notes", "")
 
-        if status == "needs-review":
-            rows_by_id[job["job_id"]]["status"] = "needs-review"
+        if status in ("pending", "needs-review"):
+            rows_by_id[job["job_id"]]["status"] = status
             rows_by_id[job["job_id"]]["notes"]  = notes[:500]
+            if status == "pending":
+                rows_by_id[job["job_id"]]["applied_at"] = ""
             flagged += 1
-            print(f"  → false positive: {notes[:100]}", flush=True)
+            print(f"  → {status}: {notes[:100]}", flush=True)
         else:
             confirmed += 1
             print(f"  → confirmed applied", flush=True)
 
-    print(f"\nResults: {confirmed} confirmed applied, {flagged} false positives → needs-review")
+    print(f"\nResults: {confirmed} confirmed applied, {flagged} re-queued (pending/needs-review)")
 
     with JOBS_CSV.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
