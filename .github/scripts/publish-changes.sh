@@ -5,6 +5,17 @@ repo=$1
 message=$2
 shift 2
 
+# Skip paths that don't exist (e.g. an empty scrape never creates the CSV).
+paths=()
+for p in "$@"; do
+  [[ -e "$repo/$p" ]] && paths+=("$p")
+done
+if [[ ${#paths[@]} -eq 0 ]]; then
+  echo "Nothing to publish: none of the target files exist."
+  exit 0
+fi
+set -- "${paths[@]}"
+
 git -C "$repo" add -- "$@"
 if git -C "$repo" diff --cached --quiet; then
   exit 0
