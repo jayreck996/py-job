@@ -309,6 +309,21 @@ def main() -> None:
             page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
             time.sleep(2)
 
+            # ── Fast status checks before touching the form ───────────────────
+            if page.query_selector(
+                "button[aria-label*='Applied'], "
+                ".jobs-s-apply__application-link, "
+                "span.artdeco-inline-feedback--success"
+            ):
+                result("applied", "already applied per LinkedIn status badge")
+
+            if page.query_selector(
+                "span:has-text('No longer accepting applications'), "
+                "div:has-text('No longer accepting applications')"
+            ):
+                result("failed", "job no longer accepting applications")
+            # ─────────────────────────────────────────────────────────────────
+
             easy_btn = page.query_selector(
                 "button.jobs-apply-button:has-text('Easy Apply'), "
                 "button[aria-label*='Easy Apply'], "
