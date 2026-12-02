@@ -7,10 +7,13 @@ application is registered on LinkedIn. False positives (Easy Apply button
 still active) are downgraded to needs-review.
 """
 
+import base64
 import csv
+import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -26,6 +29,9 @@ JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 CHECK_CAP      = int(os.environ.get("APPLY_CAP", "0"))
 RUN_LOG        = os.environ.get("RUN_LOG", "")
 REQUEST_TIMEOUT = 90
+XLS_PAT        = os.environ.get("XLS_PAT", "")
+XLS_REPO       = os.environ.get("XLS_REPO", "")
+XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 
 LOG_FIELDS = ["run", "type", "pending", "flagged", "applied"]
 
@@ -50,6 +56,79 @@ FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
     "status", "scraped_at", "applied_at", "notes",
 ]
+
+_GH_RETRY_DELAYS = [10, 30, 60, 120, 180]
+
+
+def fetch_latest_jobs() -> list | None:
+    if not XLS_PAT or not XLS_REPO:
+        print("ERROR: XLS_PAT / XLS_REPO not set.", flush=True)
+        return None
+    rel = str(JOBS_CSV)
+    prefix = XLS_CHECKOUT + "/"
+    if rel.startswith(prefix):
+        rel = rel[len(prefix):]
+    url = f"https://api.github.com/repos/{XLS_REPO}/contents/{rel}"
+    headers = {
+        "Authorization":        f"Bearer {XLS_PAT}",
+        "Accept":               "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent":           "py-job-actions/1.0",
+    }
+    max_attempts = len(_GH_RETRY_DELAYS) + 1
+    for attempt in range(1, max_attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                print(f"ERROR: GitHub auth failed ({e.code}) — check XLS_PAT.", flush=True)
+                return None
+            if e.code == 404:
+                print(f"ERROR: CSV path not found in GitHub: {url}", flush=True)
+                return None
+            delay = _GH_RETRY_DELAYS[min(attempt - 1, len(_GH_RETRY_DELAYS) - 1)]
+            print(f"[attempt {attempt}/{max_attempts}] HTTP {e.code} — retrying in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+        except Exception as e:
+            delay = _GH_RETRY_DELAYS[min(attempt - 1, len(_GH_RETRY_DELAYS) - 1)]
+            print(f"[attempt {attempt}/{max_attempts}] Network error: {e} — retrying in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+        try:
+            data = json.loads(raw)
+        except Exception as e:
+            print(f"ERROR: GitHub API returned non-JSON: {e}", flush=True)
+            return None
+        if not isinstance(data, dict) or "content" not in data:
+            print(f"ERROR: Unexpected GitHub API response shape.", flush=True)
+            return None
+        try:
+            content = base64.b64decode(data["content"]).decode("utf-8")
+        except Exception as e:
+            print(f"ERROR: Could not decode CSV content: {e}", flush=True)
+            return None
+        try:
+            rows = list(csv.DictReader(io.StringIO(content)))
+        except Exception as e:
+            print(f"ERROR: Could not parse CSV: {e}", flush=True)
+            return None
+        if rows and not {"job_id", "status"}.issubset(rows[0].keys()):
+            print(f"ERROR: CSV missing expected columns. Found: {list(rows[0].keys())}", flush=True)
+            return None
+        print(f"Live CSV fetched from GitHub: {len(rows)} rows", flush=True)
+        return rows
+    print(f"ERROR: GitHub CSV fetch failed after {max_attempts} attempts — aborting.", flush=True)
+    return None
+
+
+def save_jobs(rows_by_id: dict):
+    with JOBS_CSV.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
+        writer.writeheader()
+        writer.writerows(rows_by_id.values())
 
 
 def _auth_headers() -> dict:
@@ -82,21 +161,28 @@ def check_one(job: dict) -> dict:
 
 
 def main():
-    if not JOBS_CSV.exists():
-        print("No CSV found — nothing to check.")
+    rows = fetch_latest_jobs()
+    if rows is None:
+        print("ERROR: Could not fetch live CSV from GitHub — aborting.", flush=True)
+        sys.exit(1)
+    if not rows:
+        print("No jobs in CSV.", flush=True)
         return
-
-    with JOBS_CSV.open(newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+    print(f"Loaded live CSV from GitHub ({len(rows)} rows)", flush=True)
 
     applied = [r for r in rows if r.get("status") == "applied"]
     to_check = applied if CHECK_CAP <= 0 else applied[:CHECK_CAP]
-    print(f"Mode: applied | checking {len(to_check)} applied jobs", flush=True)
+    print(f"Mode: check | applied jobs: {len(applied)}, checking up to {CHECK_CAP or 'all'}", flush=True)
 
     rows_by_id = {r["job_id"]: r for r in rows}
     confirmed = flagged = 0
 
     for job in to_check:
+        # Re-check live status before dispatching to Mac mini
+        if rows_by_id.get(job["job_id"], {}).get("status") != "applied":
+            print(f"  Skip {job['job_id']} — status no longer applied", flush=True)
+            continue
+
         label = f"{job['title']} @ {job['company']} ({job['job_id']})"
         print(f"Checking: {label}", flush=True)
 
@@ -115,12 +201,10 @@ def main():
             confirmed += 1
             print(f"  → confirmed applied", flush=True)
 
-    print(f"\nResults: {confirmed} confirmed applied, {flagged} re-queued (pending/needs-review)")
+        save_jobs(rows_by_id)
 
-    with JOBS_CSV.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDNAMES)
-        writer.writeheader()
-        writer.writerows(rows_by_id.values())
+    print(f"\nResults: {confirmed} confirmed applied, {flagged} re-queued")
+    save_jobs(rows_by_id)
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
