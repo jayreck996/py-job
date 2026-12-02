@@ -210,22 +210,31 @@ def apply_one(job: dict, resume_b64: str) -> dict:
     headers = _auth_headers()
     headers["Content-Type"] = "application/json"
 
-    req = urllib.request.Request(APPLY_URL, data=payload, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            result = json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")[:300]
-        return {"status": "needs-review", "notes": f"HTTP {e.code}: {body}"}
-    except Exception as e:
-        return {"status": "needs-review", "notes": str(e)[:300]}
+    for attempt in range(1, 3):
+        req = urllib.request.Request(APPLY_URL, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+                result = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:300]
+            if e.code in (502, 503) and attempt < 2:
+                print(f"  [retry] apply endpoint HTTP {e.code} — retrying in 10s", flush=True)
+                time.sleep(10)
+                continue
+            return {"status": "needs-review", "notes": f"HTTP {e.code}: {body}"}
+        except Exception as e:
+            if attempt < 2:
+                print(f"  [retry] apply endpoint error: {e} — retrying in 10s", flush=True)
+                time.sleep(10)
+                continue
+            return {"status": "needs-review", "notes": str(e)[:300]}
 
-    if not isinstance(result, dict):
-        return {"status": "needs-review", "notes": "unexpected response from apply endpoint"}
-    # coerce any "failed" the Mac mini returns into needs-review so CSV stays clean
-    if result.get("status") == "failed":
-        result["status"] = "needs-review"
-    return result
+        if not isinstance(result, dict):
+            return {"status": "needs-review", "notes": "unexpected response from apply endpoint"}
+        if result.get("status") == "failed":
+            result["status"] = "needs-review"
+        return result
+    return {"status": "needs-review", "notes": "apply endpoint unreachable after retry"}
 
 
 def main():

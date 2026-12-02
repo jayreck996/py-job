@@ -167,19 +167,30 @@ def check_one(job: dict) -> dict:
     payload = json.dumps({"job_id": job["job_id"], "url": job["url"]}).encode()
     headers = _auth_headers()
     headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(CHECK_URL, data=payload, headers=headers, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            result = json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")[:200]
-        return {"status": "pending", "notes": f"check HTTP {e.code}: {body}"}
-    except Exception as e:
-        return {"status": "pending", "notes": f"check request failed: {str(e)[:200]}"}
 
-    if not isinstance(result, dict):
-        return {"status": "pending", "notes": "unexpected check response"}
-    return result
+    for attempt in range(1, 3):
+        req = urllib.request.Request(CHECK_URL, data=payload, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+                result = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:200]
+            if e.code in (502, 503) and attempt < 2:
+                print(f"  [retry] check endpoint HTTP {e.code} — retrying in 10s", flush=True)
+                time.sleep(10)
+                continue
+            return {"status": "pending", "notes": f"check HTTP {e.code}: {body}"}
+        except Exception as e:
+            if attempt < 2:
+                print(f"  [retry] check endpoint error: {e} — retrying in 10s", flush=True)
+                time.sleep(10)
+                continue
+            return {"status": "pending", "notes": f"check request failed: {str(e)[:200]}"}
+
+        if not isinstance(result, dict):
+            return {"status": "pending", "notes": "unexpected check response"}
+        return result
+    return {"status": "pending", "notes": "check endpoint unreachable after retry"}
 
 
 def main():
