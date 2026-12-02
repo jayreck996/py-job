@@ -373,7 +373,8 @@
   }
 
   function parseCSV(text) {
-    const lines = text.trim().split('\n').filter(l => l.trim());
+    const lines = text.trim().split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) return [];
     const headers = splitLine(lines[0]).map(h => h.trim());
     return lines.slice(1).map(line => {
       const vals = splitLine(line);
@@ -516,9 +517,12 @@
     renderWriteLog([]);
     const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
     fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
-      .then(r => r.ok ? r.json() : null)
+      .then(r => {
+        if (!r.ok) throw new Error(`GitHub API ${r.status}`);
+        return r.json();
+      })
       .then(data => {
-        if (!data || !data.content) return;
+        if (!data?.content) throw new Error('empty response');
         const text = atob(data.content.replace(/\n/g, ''));
         const all  = parseCSV(text);
         _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
@@ -530,7 +534,13 @@
         document.getElementById('scrape-log-more').style.display = _scrapeLog.length > _scrapeShown ? '' : 'none';
         document.getElementById('write-log-more').style.display  = _writeLog.length  > _writeShown  ? '' : 'none';
       })
-      .catch(() => {});
+      .catch(err => {
+        console.error('loadLogs failed:', err);
+        const msg = `<tr><td colspan="2" class="log-no-pat">Log error: ${err.message}</td></tr>`;
+        document.getElementById('scrape-log-body').innerHTML = msg;
+        document.getElementById('write-log-body').innerHTML  =
+          `<tr><td colspan="5" class="log-no-pat">Log error: ${err.message}</td></tr>`;
+      });
   }
 
   function fetchJobsCSV() {
