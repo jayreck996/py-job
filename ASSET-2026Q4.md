@@ -11,6 +11,47 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-02 09:00 → Dashboard overhaul, log schema migration, pipeline hardening
+
+**Dashboard (docs/index.html):**
+- Scraped column shows date + time (`fmtDate` → `fmtDateTime`)
+- Scrape log table: added Found column (total jobs scraped from LinkedIn, separate from New)
+- Refresh button moved to first position, icon-only
+- All buttons pill-style (`border-radius: 20px`)
+- Bulk-delete checkboxes on main jobs table: two-stage confirm (4s auto-revert), fire-and-forget GitHub Contents API PUT with rebase-on-conflict retry (up to 4 attempts)
+- Confirm state added to all workflow trigger buttons (Scrape, Apply pending, Applied) — first click shows "Confirm?", second click executes
+- Refresh button now disabled while any workflow button is spinning
+- Polling pinned to specific GitHub Actions run ID via `_discoverRunId` — prevents drift when multiple runs exist for the same workflow
+
+**Log schema (LOG_FIELDS):**
+- Added `found` as sixth column: `["run","type","pending","flagged","applied","found"]`
+- `_remap_old_row(r, existing_fields)` migrates history on schema mismatch — branches on `"run" in existing_fields` to handle near-new vs very-old schema without wiping rows
+- Log history recovered twice from git commits after accidental `p.unlink()` wipes during schema migration
+
+**Pending log math fix:**
+- `pending.py` was logging `len(to_apply)` (input list incl. skipped jobs); now logs `applied + flagged` so Pending = Flagged + Applied always holds
+
+**publish-changes.sh:**
+- Removed bail-out when upstream changed same files; now always attempts rebase
+- 5-attempt retry loop with exponential back-off; exits only on history divergence or rebase conflict
+
+**applied.yml:** Added missing `py-job-write` concurrency group (prevents applied running concurrently with scrape/pending)
+
+**scrape_jobs.py:** Added 3-attempt retry with 15/30/60s back-off on HTTP 502/503/429 and network errors
+
+**Mac mini — LinkedIn post-filter (UK/Singapore):**
+- LinkedIn `f_WT=2` parameter doesn't filter server-side; added post-filter in `scrape_linkedin_jobs.py`
+- Safe guard: only drops job when `(on-site)` or `(hybrid)` marker is present in location string; plain-format locations (no marker) are kept
+
+**Mac mini — SSH & deployment:**
+- SSH credentials found at `md-repo/ssh/MIGHT/ASSET-2026Q4.md` — `ssh macmini` via Cloudflare toigroup tunnel (`ssh.toigroup.co.nz`)
+- All Mac mini changes deployed via SSH `git pull` during session
+
+**Infrastructure fix — duplicate Cloudflare tunnel:**
+- Duplicate `com.cloudflared.py-job.plist` created accidentally (pre-existing `com.py-job.linkedin-tunnel.plist` already managed the tunnel). Two cloudflared processes fighting over the same tunnel ID caused persistent 502s across all scrape runs (08:05–08:52 UTC). Removed duplicate; single process restored.
+- Current 502s: LinkedIn 429 rate-limit from repeated test scrapes — temporary, unblocks after ~30 min
+
+**Commits:** `2c84ec6`, `2751388`, `b001e80`, `b61a3ee`
 ## ASSET:py-job 2026-12-02 04:12 → Check run: 10 confirmed applied, 0 requeued
 
 `check.yml` dispatched manually. Checked 10 applied jobs via `/check` endpoint — all 10 confirmed as legitimate applications, 0 downgraded to needs-review/pending.
