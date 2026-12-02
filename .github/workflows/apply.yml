@@ -5,6 +5,9 @@ name: apply-check
 # downgraded to needs-review. Manual dispatch only.
 
 on:
+  workflow_run:
+    workflows: ["apply-pending"]
+    types: [completed]
   workflow_dispatch: {}
 
 permissions:
