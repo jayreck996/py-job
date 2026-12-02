@@ -11,6 +11,34 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-02 04:12 → Check run: 10 confirmed applied, 0 requeued
+
+`check.yml` dispatched manually. Checked 10 applied jobs via `/check` endpoint — all 10 confirmed as legitimate applications, 0 downgraded to needs-review/pending.
+
+## ASSET:py-job 2026-12-02 04:02 → Pending run: 4 applied, 5 needs-review (9 jobs remaining)
+
+Second pending dispatch of the session. 9 pending jobs remaining after earlier run. Results: 4 applied (GTN Solutions, Ignite Talent Group, Inter Island Group, Stefanini), 5 needs-review (silent timeouts).
+
+## ASSET:py-job 2026-12-02 03:25 → Pending run: 2 applied, 8 needs-review
+
+First pending dispatch. 19 pending jobs, cap 10. Results: 2 applied (Nextech Group, Harvey Nash), 8 needs-review. Excis Compliance failed due to known CSS selector apostrophe bug (`input[type='radio'][value='Bachelor's Degree']`). 7 silent timeouts.
+
+## ASSET:py-job 2026-12-02 03:00 → XLS direct fetch, standalone dispatch workflows, local-config.js, docs/jobs.csv retired
+
+**Dashboard — XLS direct fetch:**
+Dashboard now fetches `jobs.csv` directly from `jayreck996/XLS` via GitHub Contents API using `XLS_PAT` injected at Pages deploy time (same pattern as `LOG_PAT`). `fetchJobsCSV()` fallback to `docs/jobs.csv` removed — API only. `docs/jobs.csv` deleted from repo; "Publish docs/jobs.csv" steps removed from both pending and check jobs in `run-jobs.yml`.
+
+**Standalone dispatch workflows:**
+Four new dispatch-only workflows added alongside `run-jobs.yml` (which remains the daily cron):
+- `scrape.yml` — runs `scrape_jobs.py` only
+- `pending.yml` — runs `pending.py` only
+- `check.yml` — runs `apply.py` only
+- `deploy-pages.yml` — injects secrets and deploys GitHub Pages
+
+**Local dev credentials (`local-config.js`):**
+`docs/local-config.js` (gitignored) sets `window._LOCAL_LOG_PAT` and `window._LOCAL_XLS_PAT` before the main script loads. Constants fall back: `const LOG_PAT = window._LOCAL_LOG_PAT || '__LOG_PAT_PLACEHOLDER__'`. `docs/local-config.example.js` committed as template. Allows localhost:8080 to fetch from both private repos without deployment.
+
+**GitHub Pages source:** Switched from "Deploy from branch" to "GitHub Actions" via `gh api --method PUT repos/jayreck996/py-job/pages -f build_type=workflow`.
 ## ASSET:py-job 2026-12-02 → Dashboard LOG_PAT injected via GitHub Actions Pages deploy
 
 Removed the GitHub PAT from the client-side gate. The dashboard `docs/index.html` now contains the literal string `__LOG_PAT_PLACEHOLDER__` in source. A new `pages` job (`needs: check`) in `run-jobs.yml` runs `sed -i` to substitute `${{ secrets.LOG_PAT }}` before deploying via `actions/upload-pages-artifact` + `actions/deploy-pages`. The token only exists in the deployed GitHub Pages artifact — not in git history, not in localStorage.
