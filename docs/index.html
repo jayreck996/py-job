@@ -130,6 +130,12 @@
     .b-scrape { background: var(--c-surface2); color: var(--c-muted); }
     .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
     .log-no-pat { text-align: center; padding: 18px; color: var(--c-muted); font-size: 12px; }
+    .log-more-btn {
+      width: 100%; background: none; border: none; border-top: 1px solid var(--c-border);
+      color: var(--c-accent); cursor: pointer; font-size: 11px; padding: 6px 0;
+      text-align: center;
+    }
+    .log-more-btn:hover { background: var(--c-hover); }
     @media (max-width: 600px) { .log-row { flex-direction: column; } }
 
     .msg { text-align: center; padding: 56px; color: var(--c-muted); }
@@ -265,6 +271,7 @@
           <tbody id="scrape-log-body"></tbody>
         </table>
       </div>
+      <button class="log-more-btn" id="scrape-log-more" onclick="showMoreLog('scrape')" style="display:none">More</button>
     </div>
     <div class="log-panel">
       <div class="log-panel-header">
@@ -279,6 +286,7 @@
           <tbody id="write-log-body"></tbody>
         </table>
       </div>
+      <button class="log-more-btn" id="write-log-more" onclick="showMoreLog('write')" style="display:none">More</button>
     </div>
   </div>
   <div class="stats" id="stats"></div>
@@ -323,6 +331,8 @@
 <script src="local-config.js" onerror=""></script>
 <script>
   let jobs = [], filter = 'all', sortK = 'scraped_at', sortAsc = false;
+  let _scrapeLog = [], _writeLog = [], _scrapeShown = 5, _writeShown = 5;
+  const LOG_PAGE = 5;
 
   const BADGE = {
     applied:        ['b-applied',  'Applied'],
@@ -470,6 +480,18 @@
     }).join('');
   }
 
+  function showMoreLog(type) {
+    if (type === 'scrape') {
+      _scrapeShown += LOG_PAGE;
+      renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));
+      document.getElementById('scrape-log-more').style.display = _scrapeShown >= _scrapeLog.length ? 'none' : '';
+    } else {
+      _writeShown += LOG_PAGE;
+      renderWriteLog(_writeLog.slice(0, _writeShown));
+      document.getElementById('write-log-more').style.display = _writeShown >= _writeLog.length ? 'none' : '';
+    }
+  }
+
   function loadLogs() {
     if (!LOG_PAT) {
       document.getElementById('log-row').style.display = '';
@@ -487,10 +509,14 @@
         if (!data || !data.content) return;
         const text = atob(data.content.replace(/\n/g, ''));
         const all  = parseCSV(text);
-        const scrapeRows = all.filter(r => r.type === 'scrape').slice(-5).reverse();
-        const writeRows  = all.filter(r => r.type === 'pending' || r.type === 'check').slice(-5).reverse();
-        renderScrapeLog(scrapeRows);
-        renderWriteLog(writeRows);
+        _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
+        _writeLog    = all.filter(r => r.type === 'pending' || r.type === 'check').reverse();
+        _scrapeShown = LOG_PAGE;
+        _writeShown  = LOG_PAGE;
+        renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));
+        renderWriteLog(_writeLog.slice(0, _writeShown));
+        document.getElementById('scrape-log-more').style.display = _scrapeLog.length > _scrapeShown ? '' : 'none';
+        document.getElementById('write-log-more').style.display  = _writeLog.length  > _writeShown  ? '' : 'none';
       })
       .catch(() => {});
   }
