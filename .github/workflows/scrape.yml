@@ -53,11 +53,15 @@ jobs:
 
       - name: Scrape LinkedIn jobs
         env:
-          JOBS_CSV:        ${{ steps.cfg.outputs.jobs_csv }}
-          SEARCH_KEYWORDS: ${{ steps.cfg.outputs.search_keywords }}
-          SEARCH_LOCATION: ${{ steps.cfg.outputs.search_location }}
-          SEARCH_MAX:      ${{ steps.cfg.outputs.search_max }}
-          RUN_LOG:         ${{ steps.cfg.outputs.log_file }}
+          SCRAPE_URL:              ${{ secrets[steps.cfg.outputs.scrape_url_secret] }}
+          SHARED_SECRET:           ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
+          CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
+          SEARCH_KEYWORDS:         ${{ steps.cfg.outputs.search_keywords }}
+          SEARCH_LOCATION:         ${{ steps.cfg.outputs.search_location }}
+          SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
+          RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
         run: python3 .github/scripts/scrape_jobs.py
 
       - name: Publish updated jobs CSV
