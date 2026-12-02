@@ -480,7 +480,6 @@
   function loadData() {
     const btn = document.getElementById('refresh-btn');
     btn.classList.add('spinning');
-    loadLogs();
     fetchJobsCSV()
       .then(text => {
         jobs = parseCSV(text);
@@ -493,8 +492,9 @@
         }
         renderStats();
         renderTable();
+        loadLogs();
       })
-      .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; })
+      .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; loadLogs(); })
       .finally(() => btn.classList.remove('spinning'));
   }
 
