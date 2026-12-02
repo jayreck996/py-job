@@ -208,11 +208,9 @@
 <div id="gate">
   <div class="gate-box">
     <h2>py-job dashboard</h2>
-    <p>Enter your email and a read-only GitHub PAT for the LOG repo</p>
+    <p>Enter your email to continue</p>
     <div class="gate-label">Email</div>
     <input id="gate-input" type="email" placeholder="you@example.com" autocomplete="email">
-    <div class="gate-label">GitHub PAT (LOG repo read)</div>
-    <input id="gate-pat" type="password" placeholder="github_pat_…">
     <button onclick="checkGate()">Continue</button>
     <div class="gate-err" id="gate-err"></div>
   </div>
@@ -444,15 +442,13 @@
   }
 
   function loadLogs() {
-    const pat = localStorage.getItem(PAT_KEY);
-    if (!pat) {
-      const msg = '<tr><td colspan="3" class="log-no-pat">Enter a GitHub PAT at login to view logs</td></tr>';
-      document.getElementById('scrape-log-body').innerHTML = msg;
-      document.getElementById('write-log-body').innerHTML = msg.replace('colspan="3"', 'colspan="4"');
+    if (!LOG_PAT || LOG_PAT === '__LOG_PAT_PLACEHOLDER__') {
       document.getElementById('log-row').style.display = '';
+      renderScrapeLog([]);
+      renderWriteLog([]);
       return;
     }
-    const headers = { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github+json' };
+    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
     fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
       .then(r => r.ok ? r.json() : null)
       .then(data => {
@@ -508,7 +504,7 @@
 
   // ── Gate ─────────────────────────────────────────────────────────────────
   const GATE_KEY = 'pyjob_auth';
-  const PAT_KEY  = 'pyjob_pat';
+  const LOG_PAT  = '__LOG_PAT_PLACEHOLDER__';
 
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
@@ -517,10 +513,8 @@
 
   function checkGate() {
     const val = document.getElementById('gate-input').value.trim().toLowerCase();
-    const pat = document.getElementById('gate-pat').value.trim();
     if (val === 'md.repo.jay@gmail.com') {
       localStorage.setItem(GATE_KEY, val);
-      if (pat) localStorage.setItem(PAT_KEY, pat);
       openDashboard();
     } else {
       const inp = document.getElementById('gate-input');
@@ -531,7 +525,6 @@
   }
 
   document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkGate(); });
-  document.getElementById('gate-pat').addEventListener('keydown',   e => { if (e.key === 'Enter') checkGate(); });
 
   if (localStorage.getItem(GATE_KEY) === 'md.repo.jay@gmail.com') openDashboard();
 </script>
