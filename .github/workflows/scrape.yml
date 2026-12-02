@@ -3,6 +3,10 @@ name: scrape
 on:
   workflow_dispatch: {}
 
+concurrency:
+  group: py-job-write
+  cancel-in-progress: false
+
 permissions:
   contents: write
 

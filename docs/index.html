@@ -567,26 +567,45 @@
     }, attempt === 0 ? 8000 : 10000);
   }
 
+  function _isAnyRunActive() {
+    const workflows = ['scrape.yml', 'pending.yml', 'run-jobs.yml'];
+    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
+    return Promise.all(workflows.map(w =>
+      fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${w}/runs?per_page=1&status=in_progress`, { headers })
+        .then(r => r.ok ? r.json() : { total_count: 0 })
+        .then(d => (d.total_count || 0) > 0)
+        .catch(() => false)
+    )).then(results => results.some(Boolean));
+  }
+
   function triggerWorkflow(workflow, btnId, label) {
     if (!LOG_PAT) return;
     _setBtnState(btnId, 'dispatching', label);
-    fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${LOG_PAT}`,
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ ref: 'main' }),
-    })
-      .then(r => {
-        if (r.status === 204) {
-          _setBtnState(btnId, 'running', label);
-          _pollRun(workflow, btnId, label, 0);
-        } else {
+    _isAnyRunActive()
+      .then(active => {
+        if (active) {
           _setBtnState(btnId, 'failed', label);
+          document.getElementById(btnId + '-label').textContent = 'Already running';
           setTimeout(() => _setBtnState(btnId, 'reset', label), 4000);
+          return;
         }
+        return fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${LOG_PAT}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ ref: 'main' }),
+        }).then(r => {
+          if (r.status === 204) {
+            _setBtnState(btnId, 'running', label);
+            _pollRun(workflow, btnId, label, 0);
+          } else {
+            _setBtnState(btnId, 'failed', label);
+            setTimeout(() => _setBtnState(btnId, 'reset', label), 4000);
+          }
+        });
       })
       .catch(() => _setBtnState(btnId, 'reset', label));
   }
