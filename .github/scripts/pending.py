@@ -9,9 +9,11 @@ with the returned status: applied | failed | needs-review.
 
 import base64
 import csv
+import io
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -29,6 +31,9 @@ PHONE          = os.environ.get("PHONE", "")
 RUN_LOG        = os.environ.get("RUN_LOG", "")
 RUN_MODE       = "pending"
 REQUEST_TIMEOUT = 300
+XLS_PAT        = os.environ.get("XLS_PAT", "")
+XLS_REPO       = os.environ.get("XLS_REPO", "")
+XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 
 LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
 
@@ -85,6 +90,87 @@ def load_resume_b64() -> str:
     return ""
 
 
+_GH_RETRY_DELAYS = [10, 30, 60, 120, 180]  # seconds; no retry on auth/404
+
+
+def fetch_latest_jobs() -> list | None:
+    """Fetch the live CSV directly from GitHub using XLS_PAT.
+
+    Retries on transient errors (429, 5xx, network). Fails hard on auth/not-found.
+    Returns validated rows, or None on unrecoverable failure.
+    """
+    if not XLS_PAT or not XLS_REPO:
+        print("ERROR: XLS_PAT / XLS_REPO not set.", flush=True)
+        return None
+
+    rel = str(JOBS_CSV)
+    prefix = XLS_CHECKOUT + "/"
+    if rel.startswith(prefix):
+        rel = rel[len(prefix):]
+    url = f"https://api.github.com/repos/{XLS_REPO}/contents/{rel}"
+    headers = {
+        "Authorization":        f"Bearer {XLS_PAT}",
+        "Accept":               "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent":           "py-job-actions/1.0",
+    }
+
+    max_attempts = len(_GH_RETRY_DELAYS) + 1
+    for attempt in range(1, max_attempts + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                print(f"ERROR: GitHub auth failed ({e.code}) — check XLS_PAT.", flush=True)
+                return None
+            if e.code == 404:
+                print(f"ERROR: CSV path not found in GitHub: {url}", flush=True)
+                return None
+            # 429 / 5xx — transient, retry
+            delay = _GH_RETRY_DELAYS[min(attempt - 1, len(_GH_RETRY_DELAYS) - 1)]
+            print(f"[attempt {attempt}/{max_attempts}] HTTP {e.code} — retrying in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+        except Exception as e:
+            delay = _GH_RETRY_DELAYS[min(attempt - 1, len(_GH_RETRY_DELAYS) - 1)]
+            print(f"[attempt {attempt}/{max_attempts}] Network error: {e} — retrying in {delay}s", flush=True)
+            time.sleep(delay)
+            continue
+
+        # Validate API response shape
+        try:
+            data = json.loads(raw)
+        except Exception as e:
+            print(f"ERROR: GitHub API returned non-JSON: {e}", flush=True)
+            return None
+        if not isinstance(data, dict) or "content" not in data:
+            print(f"ERROR: Unexpected GitHub API response shape: {list(data.keys()) if isinstance(data, dict) else type(data)}", flush=True)
+            return None
+
+        # Decode and validate CSV
+        try:
+            content = base64.b64decode(data["content"]).decode("utf-8")
+        except Exception as e:
+            print(f"ERROR: Could not base64-decode CSV content: {e}", flush=True)
+            return None
+        try:
+            rows = list(csv.DictReader(io.StringIO(content)))
+        except Exception as e:
+            print(f"ERROR: Could not parse CSV: {e}", flush=True)
+            return None
+        if rows and not {"job_id", "status"}.issubset(rows[0].keys()):
+            print(f"ERROR: CSV missing expected columns. Found: {list(rows[0].keys())}", flush=True)
+            return None
+
+        print(f"Live CSV fetched from GitHub: {len(rows)} rows", flush=True)
+        return rows
+
+    print(f"ERROR: GitHub CSV fetch failed after {max_attempts} attempts — aborting.", flush=True)
+    return None
+
+
 def apply_one(job: dict, resume_b64: str) -> dict:
     payload = json.dumps({
         "job_id":     job["job_id"],
@@ -114,9 +200,14 @@ def apply_one(job: dict, resume_b64: str) -> dict:
 
 
 def main():
-    rows = load_jobs(JOBS_CSV)
+    rows = fetch_latest_jobs()
+    if rows is None:
+        print("ERROR: Could not fetch live CSV from GitHub — aborting.", flush=True)
+        sys.exit(1)
     if not rows:
+        print("No jobs in CSV.", flush=True)
         return
+    print(f"Loaded live CSV from GitHub ({len(rows)} rows)", flush=True)
 
     target_status = "needs-review" if RUN_MODE == "needs-review" else "pending"
     pending = [r for r in rows if r.get("status") == target_status]
@@ -129,6 +220,12 @@ def main():
     resume_b64 = load_resume_b64()
 
     for job in to_apply:
+        # Re-check CSV state before dispatching — another run may have updated it
+        current_status = rows_by_id.get(job["job_id"], {}).get("status", "")
+        if current_status != target_status:
+            print(f"  Skip {job['job_id']} — status is now '{current_status}'", flush=True)
+            continue
+
         label = f"{job['title']} @ {job['company']} ({job['job_id']})"
         print(f"Applying: {label}", flush=True)
 
@@ -144,7 +241,9 @@ def main():
             print(f"  → applied", flush=True)
         else:
             flagged += 1
-            print(f"  → needs-review: {notes[:100]}", flush=True)
+            print(f"  → {status}: {notes[:100]}", flush=True)
+
+        save_jobs(JOBS_CSV, list(rows_by_id.values()))
 
     print(f"\nResults: {applied} applied, {flagged} needs-review")
     save_jobs(JOBS_CSV, list(rows_by_id.values()))

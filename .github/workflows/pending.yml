@@ -65,6 +65,9 @@ jobs:
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
+          XLS_PAT:                 ${{ secrets.XLS_PAT }}
+          XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
+          XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
         run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV

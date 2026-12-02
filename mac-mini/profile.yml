@@ -53,9 +53,9 @@ screening_answers:
   "email address":  "md.repo.jay@gmail.com"
 
   # Work authorisation — specific selects first, then general text answers
-  "right to work in australia":                  "I am a New Zealand Citizen"
-  "work status in new zealand | current work status in new zealand": "I am a New Zealand Citizen."
-  "visa status":                                 "New Zealand Citizen"
+  "right to work in australia":                  "I hold New Zealand Permanent Residency"
+  "work status in new zealand | current work status in new zealand": "I hold New Zealand Permanent Residency."
+  "visa status":                                 "New Zealand Permanent Resident"
   "authorized to work | legally authorized | work authorization": "Yes"
   "right to work | legal right to work":         "Yes"
   "currently based in new zealand":              "Yes"
