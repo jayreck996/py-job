@@ -59,6 +59,7 @@ jobs:
           SEARCH_KEYWORDS:         ${{ steps.cfg.outputs.search_keywords }}
           SEARCH_LOCATION:         ${{ steps.cfg.outputs.search_location }}
           SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
+          SCRAPE_LOG:              docs/scrape-log.csv
         run: python3 .github/scripts/scrape_jobs.py
 
       - name: Publish updated jobs CSV
@@ -69,6 +70,18 @@ jobs:
             "$checkout" \
             "chore(read): daily LinkedIn scrape $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
+
+      - name: Publish docs/scrape-log.csv
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs/scrape-log.csv
+          git diff --cached --quiet && exit 0
+          git commit -m "chore(pages): update scrape-log.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          for i in 1 2 3; do
+            git push && break
+            git pull --rebase origin main
+          done
 
   pending:
     needs: read
@@ -115,6 +128,7 @@ jobs:
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
+          WRITE_LOG:               docs/write-log.csv
         run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV
@@ -126,14 +140,14 @@ jobs:
             "chore(pending): update statuses $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/jobs.csv
+      - name: Publish docs/jobs.csv and write-log.csv
         run: |
           cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv
+          git add docs/jobs.csv docs/write-log.csv
           git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git commit -m "chore(pages): refresh jobs.csv + write-log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for i in 1 2 3; do
             git push && break
             git pull --rebase origin main
@@ -183,6 +197,7 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
+          WRITE_LOG:               docs/write-log.csv
         run: python3 .github/scripts/apply.py
 
       - name: Publish updated jobs CSV
@@ -194,14 +209,14 @@ jobs:
             "chore(check): verify applied $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/jobs.csv
+      - name: Publish docs/jobs.csv and write-log.csv
         run: |
           cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv
+          git add docs/jobs.csv docs/write-log.csv
           git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git commit -m "chore(pages): refresh jobs.csv + write-log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for i in 1 2 3; do
             git push && break
             git pull --rebase origin main

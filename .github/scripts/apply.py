@@ -13,6 +13,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 APPLY_URL      = os.environ["APPLY_URL"]
@@ -23,7 +24,20 @@ CF_ACCESS_CLIENT_ID     = os.environ.get("CF_ACCESS_CLIENT_ID", "")
 CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
 JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 CHECK_CAP      = int(os.environ.get("APPLY_CAP", "0"))
+WRITE_LOG      = os.environ.get("WRITE_LOG", "")
 REQUEST_TIMEOUT = 90
+
+WRITE_LOG_FIELDS = ["run_at", "type", "applied", "flagged", "confirmed", "requeued"]
+
+
+def append_log(path: str, row: dict):
+    p = Path(path)
+    write_header = not p.exists()
+    with p.open("a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=WRITE_LOG_FIELDS)
+        if write_header:
+            w.writeheader()
+        w.writerow(row)
 
 FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
@@ -101,6 +115,9 @@ def main():
         writer.writeheader()
         writer.writerows(rows_by_id.values())
     print(f"CSV updated: {JOBS_CSV}")
+    if WRITE_LOG:
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        append_log(WRITE_LOG, {"run_at": now, "type": "check", "applied": "", "flagged": "", "confirmed": confirmed, "requeued": flagged})
 
 
 if __name__ == "__main__":

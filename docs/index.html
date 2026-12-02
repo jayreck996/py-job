@@ -113,6 +113,13 @@
     .col-loc { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .notes   { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-muted); font-size: 12px; }
 
+    .log-row { display: flex; gap: 16px; margin-bottom: 24px; }
+    .log-panel { flex: 1; min-width: 0; }
+    .log-panel-title { font-size: 12px; font-weight: 600; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+    .log-panel table { font-size: 12px; }
+    .log-panel td, .log-panel th { padding: 7px 12px; }
+    @media (max-width: 600px) { .log-row { flex-direction: column; } }
+
     .msg { text-align: center; padding: 56px; color: var(--c-muted); }
 
     .toolbar {
@@ -214,6 +221,30 @@
 </header>
 
 <div class="container">
+  <div class="log-row" id="log-row" style="display:none">
+    <div class="log-panel">
+      <div class="log-panel-title">Scrape runs</div>
+      <div class="table-wrap">
+        <table id="scrape-log-tbl">
+          <thead><tr>
+            <th>Run</th><th>Found</th><th>New</th>
+          </tr></thead>
+          <tbody id="scrape-log-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="log-panel">
+      <div class="log-panel-title">Write runs</div>
+      <div class="table-wrap">
+        <table id="write-log-tbl">
+          <thead><tr>
+            <th>Run</th><th>Type</th><th>Result</th>
+          </tr></thead>
+          <tbody id="write-log-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
   <div class="stats" id="stats"></div>
   <div class="toolbar">
     <button class="btn-refresh" id="refresh-btn" onclick="loadData()">
@@ -341,9 +372,58 @@
     })
   );
 
+  function fmtDateTime(s) {
+    if (!s) return '—';
+    const d = new Date(s);
+    return isNaN(d) ? s : d.toLocaleDateString('en-NZ', { day:'numeric', month:'short' }) +
+      ' ' + d.toLocaleTimeString('en-NZ', { hour:'2-digit', minute:'2-digit', hour12: false });
+  }
+
+  function renderScrapeLog(rows) {
+    document.getElementById('scrape-log-body').innerHTML = rows.map(r =>
+      `<tr>
+        <td class="muted">${fmtDateTime(r.run_at)}</td>
+        <td>${r.found||'—'}</td>
+        <td style="color:var(--c-green)">${r.new||'0'}</td>
+      </tr>`
+    ).join('') || '<tr><td colspan="3" class="muted" style="text-align:center">No runs yet</td></tr>';
+  }
+
+  function renderWriteLog(rows) {
+    document.getElementById('write-log-body').innerHTML = rows.map(r => {
+      const isPending = r.type === 'pending';
+      const badge = isPending
+        ? `<span class="badge b-pending">pending</span>`
+        : `<span class="badge b-applied">check</span>`;
+      const result = isPending
+        ? `${r.applied||0} applied · <span style="color:var(--c-yellow)">${r.flagged||0} flagged</span>`
+        : `${r.confirmed||0} confirmed · <span style="color:var(--c-yellow)">${r.requeued||0} requeued</span>`;
+      return `<tr>
+        <td class="muted">${fmtDateTime(r.run_at)}</td>
+        <td>${badge}</td>
+        <td>${result}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="3" class="muted" style="text-align:center">No runs yet</td></tr>';
+  }
+
+  function loadLogs() {
+    const t = Date.now();
+    Promise.all([
+      fetch('scrape-log.csv?t=' + t).then(r => r.ok ? r.text() : '').catch(() => ''),
+      fetch('write-log.csv?t=' + t).then(r => r.ok ? r.text() : '').catch(() => ''),
+    ]).then(([scrapeText, writeText]) => {
+      const scrapeRows = scrapeText ? parseCSV(scrapeText).slice(-10).reverse() : [];
+      const writeRows  = writeText  ? parseCSV(writeText).slice(-10).reverse()  : [];
+      renderScrapeLog(scrapeRows);
+      renderWriteLog(writeRows);
+      document.getElementById('log-row').style.display = '';
+    });
+  }
+
   function loadData() {
     const btn = document.getElementById('refresh-btn');
     btn.classList.add('spinning');
+    loadLogs();
     fetch('jobs.csv?t=' + Date.now())
       .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
       .then(text => {
