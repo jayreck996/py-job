@@ -141,7 +141,7 @@ def main() -> None:
                     cards[-1].scroll_into_view_if_needed()
                     time.sleep(1.5)
                     more = page.query_selector_all(CARD_SEL)
-                    if len(more) == len(cards) or len(more) >= args.max:
+                    if len(more) == len(cards) or (args.max > 0 and len(more) >= args.max):
                         cards = more
                         break
                     cards = more
