@@ -35,12 +35,19 @@ XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 
-LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
+LOG_FIELDS = ["run", "type", "pending", "flagged", "applied"]
 
 
 def append_log(path: str, row: dict):
     p = Path(path)
-    write_header = not p.exists()
+    write_header = True
+    if p.exists():
+        with p.open(newline="", encoding="utf-8") as f:
+            existing = [h.strip() for h in f.readline().strip().split(",")]
+        if existing == LOG_FIELDS:
+            write_header = False
+        else:
+            p.unlink()  # schema changed — start fresh
     with p.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
@@ -249,9 +256,8 @@ def main():
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
-        append_log(RUN_LOG, {"run_at": now, "job": "PY-JOB/LINKEDIN", "type": "pending",
-                             "applied": applied, "flagged": flagged,
-                             "confirmed": "", "requeued": "", "found": "", "new": ""})
+        append_log(RUN_LOG, {"run": now, "type": "pending",
+                             "pending": len(to_apply), "flagged": flagged, "applied": applied})
 
 
 if __name__ == "__main__":

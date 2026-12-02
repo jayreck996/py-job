@@ -27,12 +27,19 @@ CHECK_CAP      = int(os.environ.get("APPLY_CAP", "0"))
 RUN_LOG        = os.environ.get("RUN_LOG", "")
 REQUEST_TIMEOUT = 90
 
-LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
+LOG_FIELDS = ["run", "type", "pending", "flagged", "applied"]
 
 
 def append_log(path: str, row: dict):
     p = Path(path)
-    write_header = not p.exists()
+    write_header = True
+    if p.exists():
+        with p.open(newline="", encoding="utf-8") as f:
+            existing = [h.strip() for h in f.readline().strip().split(",")]
+        if existing == LOG_FIELDS:
+            write_header = False
+        else:
+            p.unlink()  # schema changed — start fresh
     with p.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
@@ -117,9 +124,8 @@ def main():
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append_log(RUN_LOG, {"run_at": now, "job": "PY-JOB/LINKEDIN", "type": "check",
-                             "confirmed": confirmed, "requeued": flagged,
-                             "applied": "", "flagged": "", "found": "", "new": ""})
+        append_log(RUN_LOG, {"run": now, "type": "check",
+                             "pending": flagged, "flagged": "", "applied": confirmed})
 
 
 if __name__ == "__main__":

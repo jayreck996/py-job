@@ -29,7 +29,7 @@ SEARCH_MAX              = int(os.environ.get("SEARCH_MAX", "50"))
 RUN_LOG                 = os.environ.get("RUN_LOG", "")
 REQUEST_TIMEOUT         = 180
 
-LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
+LOG_FIELDS = ["run", "type", "pending", "flagged", "applied"]
 FIELDNAMES = [
     "job_id", "title", "company", "location", "url",
     "status", "scraped_at", "applied_at", "notes",
@@ -38,7 +38,14 @@ FIELDNAMES = [
 
 def append_log(path: str, row: dict):
     p = Path(path)
-    write_header = not p.exists()
+    write_header = True
+    if p.exists():
+        with p.open(newline="", encoding="utf-8") as f:
+            existing = [h.strip() for h in f.readline().strip().split(",")]
+        if existing == LOG_FIELDS:
+            write_header = False
+        else:
+            p.unlink()  # schema changed — start fresh
     with p.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
@@ -114,11 +121,8 @@ def main():
     print(f"New jobs added: {new_count}", flush=True)
 
     if RUN_LOG:
-        append_log(RUN_LOG, {
-            "run_at": now, "job": "PY-JOB/LINKEDIN", "type": "scrape",
-            "found": len(jobs), "new": new_count,
-            "applied": "", "flagged": "", "confirmed": "", "requeued": "",
-        })
+        append_log(RUN_LOG, {"run": now, "type": "scrape",
+                             "pending": new_count, "flagged": "", "applied": ""})
 
     if new_count == 0:
         print("No new jobs — CSV unchanged.")

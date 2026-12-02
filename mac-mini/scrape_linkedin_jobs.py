@@ -47,6 +47,13 @@ GEO_IDS = {
 }
 DEFAULT_GEO_IDS = ["105490917", "101165590", "102454443"]  # NZ, UK, Singapore
 
+# f_WT values: 1=on-site, 2=remote, 3=hybrid. Empty list = no filter (all types).
+GEO_WORK_TYPES = {
+    "105490917": [],    # NZ — all three
+    "101165590": ["2"], # UK — remote only
+    "102454443": ["2"], # Singapore — remote only
+}
+
 
 def fail(reason: str) -> None:
     print(json.dumps({"error": reason}))
@@ -118,16 +125,19 @@ class CardParser(HTMLParser):
 
 # ── Network ───────────────────────────────────────────────────────────────────
 
-def _fetch_page(keywords: str, geo_id: str, start: int) -> str:
-    params = urllib.parse.urlencode({
+def _fetch_page(keywords: str, geo_id: str, start: int, work_types: list) -> str:
+    params: dict = {
         "keywords": keywords,
         "geoId":    geo_id,
         "f_LF":     "f_AL",   # Easy Apply only
         "sortBy":   "DD",
         "start":    start,
         "count":    PAGE_SIZE,
-    })
-    req = urllib.request.Request(f"{ENDPOINT}?{params}", headers=HEADERS)
+    }
+    if work_types:
+        params["f_WT"] = work_types  # repeated params via doseq=True
+    query = urllib.parse.urlencode(params, doseq=True)
+    req = urllib.request.Request(f"{ENDPOINT}?{query}", headers=HEADERS)
     with urllib.request.urlopen(req, timeout=REQ_TIMEOUT) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
@@ -146,9 +156,10 @@ def main() -> None:
 
     try:
         for geo_id in geo_ids:
+            work_types = GEO_WORK_TYPES.get(geo_id, [])
             start = 0
             while True:
-                html = _fetch_page(args.keywords, geo_id, start)
+                html = _fetch_page(args.keywords, geo_id, start, work_types)
                 p = CardParser()
                 p.feed(html)
 
