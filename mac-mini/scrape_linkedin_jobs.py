@@ -118,10 +118,17 @@ def main() -> None:
     all_jobs: dict[str, dict] = {}  # job_id -> job, deduped across locations
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
+        browser = p.chromium.launch(
+            channel="chrome",
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
         context = browser.new_context(
             storage_state=str(STORAGE_STATE),
             viewport={"width": 1400, "height": 900},
+        )
+        context.add_init_script(
+            "Object.defineProperty(navigator,'webdriver',{get:()=>undefined})"
         )
         page = context.new_page()
 

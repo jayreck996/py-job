@@ -294,8 +294,15 @@ def main() -> None:
     resume_path = Path(args.resume) if args.resume else None
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
+        browser = p.chromium.launch(
+            channel="chrome",
+            headless=True,
+            args=["--disable-blink-features=AutomationControlled"],
+        )
         context = browser.new_context(storage_state=str(STORAGE_STATE))
+        context.add_init_script(
+            "Object.defineProperty(navigator,'webdriver',{get:()=>undefined})"
+        )
         page    = context.new_page()
 
         try:
