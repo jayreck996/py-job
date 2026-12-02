@@ -11,6 +11,32 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-02 → Dashboard LOG_PAT injected via GitHub Actions Pages deploy
+
+Removed the GitHub PAT from the client-side gate. The dashboard `docs/index.html` now contains the literal string `__LOG_PAT_PLACEHOLDER__` in source. A new `pages` job (`needs: check`) in `run-jobs.yml` runs `sed -i` to substitute `${{ secrets.LOG_PAT }}` before deploying via `actions/upload-pages-artifact` + `actions/deploy-pages`. The token only exists in the deployed GitHub Pages artifact — not in git history, not in localStorage.
+
+Gate simplified to email-only (PAT field removed). Locally (localhost:8080) the placeholder is never substituted so log tables show "No runs yet", which is acceptable.
+
+Workflow permissions expanded: `pages: write` and `id-token: write` added at the workflow level alongside `contents: write`.
+
+**Next action:** In py-job repo Settings → Pages, change Source from "Deploy from a branch" to **GitHub Actions** to enable `actions/deploy-pages`.
+
+## ASSET:py-job 2026-12-02 02:10 → Pipeline consolidated to run-jobs.yml + private LOG repo
+
+**Workflow consolidation:**
+Four separate workflow files (`scrape-jobs.yml`, `pending.yml`, `apply.yml`, `write-jobs.yml`) retired and replaced with a single `run-jobs.yml` with three sequential jobs using `needs:`: `read` → `pending` → `check`. Single daily cron at 08:00 UTC. Each job checks out the YML, XLS, and LOG repos independently.
+
+**Private LOG repo:**
+Created `jayreck996/LOG` with path `PY-JOB/LINKEDIN/LOG.log`. Unified CSV schema: `run_at,job,type,applied,flagged,confirmed,requeued,found,new`. Each script appends its relevant columns and leaves others blank. `scrape_jobs.py` fills `found`/`new`; `pending.py` fills `applied`/`flagged`; `apply.py` fills `confirmed`/`requeued`. `LOG_PAT` secret added to py-job repo for checkout and GitHub Contents API access.
+
+**Dashboard log tables:**
+Two run-history tables added above the stats cards in `docs/index.html`: Scrape Runs (Run / Found / New) and Write Runs (Run / Type / ✓ / ✗). Capped at 10 most recent rows each. Coloured numbers: green = positive outcome, yellow = flagged/requeued, muted = zero.
+
+**Config changes (YML.yml):**
+`max_results: 0` (unlimited scrape, was 50); `apply_cap_per_run: 10`.
+
+**First full run (2026-12-02T02:10Z):**
+`scrape` → 65 found, 29 new. `pending` → 2 applied, 8 flagged. `check` → 10 confirmed, 0 requeued. LOG.log populated with 3 rows.
 ## ASSET:py-job 2026-12-01 08:10 → LinkedIn account temporarily restricted, verification completed
 
 LinkedIn account was temporarily restricted mid-session, likely triggered by the combination of check runs and the pending run (6 jobs attempted in quick succession). User completed the LinkedIn identity verification manually via browser.
