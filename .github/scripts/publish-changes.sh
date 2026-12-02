@@ -33,18 +33,18 @@ for attempt in 1 2 3 4 5; do
   git -C "$repo" fetch origin main
   upstream=$(git -C "$repo" rev-parse FETCH_HEAD)
   if ! git -C "$repo" merge-base --is-ancestor "$base" "$upstream"; then
-    echo "::error::$repo/main history changed. Rerun from the current branch tip."
-    exit 1
-  fi
-  if ! git -C "$repo" diff --quiet "$base" "$upstream" -- "$@"; then
-    echo "::error::$repo/main changed the files being published. Rerun from the current branch tip."
+    echo "::error::$repo/main history diverged — cannot rebase."
     exit 1
   fi
   if [[ "$attempt" == 5 ]]; then
     break
   fi
   git -C "$repo" -c user.name='github-actions[bot]' \
-    -c user.email='github-actions[bot]@users.noreply.github.com' rebase "$upstream"
+    -c user.email='github-actions[bot]@users.noreply.github.com' rebase "$upstream" || {
+    echo "::error::Rebase conflict on attempt $attempt — aborting."
+    git -C "$repo" rebase --abort 2>/dev/null || true
+    exit 1
+  }
   sleep "$attempt"
 done
 

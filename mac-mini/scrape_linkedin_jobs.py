@@ -165,6 +165,11 @@ def main() -> None:
 
                 for j in p.jobs:
                     if j["job_id"] not in all_jobs:
+                        if work_types == ["2"]:
+                            loc = j.get("location", "").lower()
+                            has_type = any(t in loc for t in ["(remote)", "(on-site)", "(hybrid)"])
+                            if has_type and "(remote)" not in loc:
+                                continue
                         all_jobs[j["job_id"]] = j
 
                 print(f"geoId={geo_id} start={start}: {len(p.jobs)} cards "

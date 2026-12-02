@@ -35,23 +35,45 @@ XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 
-LOG_FIELDS = ["run", "type", "pending", "flagged", "applied"]
+LOG_FIELDS = ["run", "type", "pending", "flagged", "applied", "found"]
+
+
+def _remap_old_row(r: dict, existing_fields: list) -> dict:
+    if "run" in existing_fields:
+        return {f: r.get(f, "") for f in LOG_FIELDS}
+    typ = "applied" if r.get("type") == "check" else r.get("type", "")
+    run = r.get("run_at", "")
+    if typ == "scrape":
+        pending, flagged, applied = r.get("new", ""), r.get("flagged", ""), ""
+    elif typ == "pending":
+        pending, flagged, applied = r.get("applied", ""), r.get("flagged", ""), ""
+    elif typ == "applied":
+        pending, flagged, applied = r.get("requeued", ""), r.get("flagged", ""), r.get("confirmed", "")
+    else:
+        pending = flagged = applied = ""
+    return {"run": run, "type": typ, "pending": pending, "flagged": flagged, "applied": applied, "found": r.get("found", "")}
 
 
 def append_log(path: str, row: dict):
     p = Path(path)
     write_header = True
+    old_rows: list = []
     if p.exists():
         with p.open(newline="", encoding="utf-8") as f:
-            existing = [h.strip() for h in f.readline().strip().split(",")]
+            reader = csv.DictReader(f)
+            existing = list(reader.fieldnames or [])
+            old_rows = list(reader)
         if existing == LOG_FIELDS:
             write_header = False
         else:
-            p.unlink()  # schema changed — start fresh
+            old_rows = [_remap_old_row(r, existing) for r in old_rows]
+            p.unlink()
     with p.open("a", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
             w.writeheader()
+            for old_row in old_rows:
+                w.writerow(old_row)
         w.writerow(row)
 
 FIELDNAMES = [

@@ -147,7 +147,7 @@
     .btn-run {
       background: var(--c-surface);
       border: 1px solid var(--c-border);
-      border-radius: 6px;
+      border-radius: 20px;
       color: var(--c-muted);
       cursor: pointer;
       display: flex; align-items: center; gap: 7px;
@@ -156,6 +156,7 @@
     }
     .btn-run:hover { border-color: var(--c-green); color: var(--c-green); }
     .btn-run:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-run.confirm { border-color: var(--c-accent); color: var(--c-accent); }
     .btn-run.running { border-color: var(--c-accent); color: var(--c-accent); animation: pulse-glow 1.4s ease-out infinite; }
     .btn-run.queued  { border-color: var(--c-green);  color: var(--c-green); }
     .btn-run.failed  { border-color: var(--c-red);    color: var(--c-red); }
@@ -167,17 +168,27 @@
     .btn-refresh, .btn-theme {
       background: var(--c-surface);
       border: 1px solid var(--c-border);
-      border-radius: 6px;
+      border-radius: 20px;
       color: var(--c-muted);
       cursor: pointer;
       display: flex; align-items: center; gap: 6px;
       transition: border-color .15s, color .15s;
     }
-    .btn-refresh { font-size: 14px; font-weight: 600; padding: 9px 20px; }
+    .btn-refresh { padding: 9px 11px; }
     .btn-theme   { padding: 5px 8px; }
     .btn-refresh:hover, .btn-theme:hover { border-color: var(--c-accent); color: var(--c-text); }
-    .btn-refresh.spinning svg { animation: spin .7s linear infinite; }
+    .btn-refresh.spinning svg, .btn-delete.spinning svg { animation: spin .7s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    .btn-delete {
+      background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 20px;
+      color: var(--c-muted); cursor: pointer; display: flex; align-items: center; gap: 7px;
+      font-size: 14px; font-weight: 600; padding: 9px 16px;
+      transition: border-color .15s, color .15s;
+    }
+    .btn-delete:hover, .btn-delete.confirm { border-color: var(--c-red); color: var(--c-red); }
+    .btn-delete:disabled { opacity: .6; cursor: not-allowed; }
+    .chk-col { width: 32px; text-align: center; }
+    input[type=checkbox] { cursor: pointer; accent-color: var(--c-accent); width: 15px; height: 15px; }
 
     /* sun shown in dark mode, moon shown in light mode */
     .icon-moon { display: none; }
@@ -270,7 +281,7 @@
       <div class="table-wrap">
         <table id="scrape-log-tbl">
           <thead><tr>
-            <th>Run</th><th>New</th>
+            <th>Run</th><th>New</th><th>Found</th>
           </tr></thead>
           <tbody id="scrape-log-body"></tbody>
         </table>
@@ -295,6 +306,19 @@
   </div>
   <div class="stats" id="stats"></div>
   <div class="toolbar">
+    <button class="btn-delete" id="delete-btn" onclick="deleteSelected()" style="display:none" disabled>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
+        <path d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4zM2.5 3h11V2h-11z"/>
+      </svg>
+      <span id="delete-label">Delete</span>
+    </button>
+    <button class="btn-refresh" id="refresh-btn" onclick="loadData()">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
+      </svg>
+    </button>
     <button class="btn-run" id="scrape-btn" onclick="triggerWorkflow('scrape.yml','scrape-btn','Scrape')">
       <svg id="scrape-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
         <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>
@@ -314,18 +338,12 @@
       </svg>
       <span id="applied-btn-label">Applied</span>
     </button>
-    <button class="btn-refresh" id="refresh-btn" onclick="loadData()">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
-        <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
-      </svg>
-      Refresh
-    </button>
   </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
     <table id="tbl" style="display:none">
       <thead><tr>
+        <th class="chk-col"><input type="checkbox" id="chk-all" onclick="toggleSelectAll(this)"></th>
         <th data-k="status">Status</th>
         <th data-k="title">Job</th>
         <th data-k="company">Company</th>
@@ -342,6 +360,9 @@
 <script src="local-config.js" onerror=""></script>
 <script>
   let jobs = [], filter = 'all', sortK = 'scraped_at', sortAsc = false;
+  let selectedIds = new Set();
+  let _deleteConfirmTimer = null;
+  const _runConfirmTimers = {};
   let _scrapeLog = [], _writeLog = [], _scrapeShown = 5, _writeShown = 5;
   const LOG_PAGE = 5;
 
@@ -421,15 +442,114 @@
     document.getElementById('tbody').innerHTML = rows.map(j => {
       const [bcls, blbl] = BADGE[j.status] ?? ['b-pending', j.status];
       return `<tr>
+        <td class="chk-col"><input type="checkbox" class="row-chk" data-id="${j.job_id}" onchange="onRowCheck(this)"></td>
         <td><span class="badge ${bcls}">${blbl}</span></td>
         <td class="job-title"><a href="${j.url}" target="_blank" rel="noopener" title="${j.title}">${j.title}</a></td>
         <td title="${j.company}">${j.company}</td>
         <td class="muted col-loc" title="${j.location||''}">${j.location||'—'}</td>
-        <td class="muted">${fmtDate(j.scraped_at)}</td>
+        <td class="muted">${fmtDateTime(j.scraped_at)}</td>
         <td class="muted">${fmtDate(j.applied_at)}</td>
         <td class="notes" title="${j.notes||''}">${j.notes||''}</td>
       </tr>`;
     }).join('');
+    document.querySelectorAll('.row-chk').forEach(c => { if (selectedIds.has(c.dataset.id)) c.checked = true; });
+    _updateSelectAll();
+  }
+
+  function onRowCheck(cb) {
+    if (cb.checked) selectedIds.add(cb.dataset.id); else selectedIds.delete(cb.dataset.id);
+    _updateDeleteBtn(); _updateSelectAll();
+  }
+
+  function toggleSelectAll(cb) {
+    document.querySelectorAll('.row-chk').forEach(c => {
+      c.checked = cb.checked;
+      if (cb.checked) selectedIds.add(c.dataset.id); else selectedIds.delete(c.dataset.id);
+    });
+    _updateDeleteBtn();
+  }
+
+  function _updateSelectAll() {
+    const all = [...document.querySelectorAll('.row-chk')];
+    const el = document.getElementById('chk-all');
+    if (el) el.checked = all.length > 0 && all.every(c => c.checked);
+  }
+
+  function _updateDeleteBtn() {
+    const btn = document.getElementById('delete-btn');
+    const n = selectedIds.size;
+    btn.style.display = n > 0 ? '' : 'none';
+    btn.disabled = false;
+    if (_deleteConfirmTimer) { clearTimeout(_deleteConfirmTimer); _deleteConfirmTimer = null; btn.classList.remove('confirm'); }
+    document.getElementById('delete-label').textContent = `Delete (${n})`;
+  }
+
+  function deleteSelected() {
+    const btn = document.getElementById('delete-btn');
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      document.getElementById('delete-label').textContent = `Confirm (${selectedIds.size})?`;
+      _deleteConfirmTimer = setTimeout(() => {
+        btn.classList.remove('confirm');
+        document.getElementById('delete-label').textContent = `Delete (${selectedIds.size})`;
+        _deleteConfirmTimer = null;
+      }, 4000);
+      return;
+    }
+    clearTimeout(_deleteConfirmTimer); _deleteConfirmTimer = null;
+
+    const toDelete = new Set(selectedIds);
+
+    // Update UI immediately
+    jobs = jobs.filter(j => !toDelete.has(j.job_id));
+    selectedIds.clear();
+    renderStats(); renderTable(); _updateDeleteBtn();
+
+    // Show syncing indicator
+    btn.style.display = ''; btn.disabled = true; btn.classList.add('spinning');
+    document.getElementById('delete-label').textContent = 'Syncing…';
+
+    // Push to GitHub in the background — fetch latest content each attempt so
+    // we apply the deletion on top of any concurrent workflow changes (rebase-style)
+    const hdrs = { 'Authorization': `Bearer ${XLS_PAT}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' };
+    const fields = ['job_id','title','company','location','url','status','scraped_at','applied_at','notes'];
+    function _buildCSV(rows) {
+      return [fields.join(','), ...rows.map(j =>
+        fields.map(f => { const v = (j[f]||'').replace(/"/g,'""'); return (v.includes(',')||v.includes('"')||v.includes('\n')) ? `"${v}"` : v; }).join(',')
+      )].join('\n') + '\n';
+    }
+    function _pushDelete(attempt) {
+      if (attempt > 4) { _showDeleteDone('error'); return; }
+      fetch(XLS_CSV, { headers: hdrs })
+        .then(r => r.json())
+        .then(meta => {
+          const latest = parseCSV(atob(meta.content.replace(/\n/g, '')));
+          const remaining = latest.filter(j => !toDelete.has(j.job_id));
+          const encoded = btoa(unescape(encodeURIComponent(_buildCSV(remaining))));
+          return fetch(XLS_CSV, { method: 'PUT', headers: hdrs, body: JSON.stringify({
+            message: `chore(jobs): delete ${toDelete.size} job(s)`, content: encoded, sha: meta.sha
+          }) });
+        })
+        .then(r => {
+          if (r.status === 409) { setTimeout(() => _pushDelete(attempt + 1), (attempt + 1) * 2000); }
+          else if (!r.ok) { console.error('Delete push failed: GitHub API', r.status); _showDeleteDone('error'); }
+          else _showDeleteDone('ok');
+        })
+        .catch(e => { console.error('Delete push failed:', e); _showDeleteDone('error'); });
+    }
+    _pushDelete(0);
+  }
+
+  function _showDeleteDone(state) {
+    const btn = document.getElementById('delete-btn');
+    btn.classList.remove('spinning'); btn.disabled = false;
+    if (state === 'error') {
+      btn.classList.add('confirm');
+      document.getElementById('delete-label').textContent = 'Sync failed';
+      setTimeout(() => { btn.style.display = 'none'; btn.classList.remove('confirm'); }, 3000);
+    } else {
+      btn.style.display = 'none';
+    }
   }
 
   function setFilter(f) { filter = f; renderStats(); renderTable(); }
@@ -457,15 +577,17 @@
   function renderScrapeLog(rows) {
     if (!rows.length) {
       document.getElementById('scrape-log-body').innerHTML =
-        '<tr><td colspan="2" class="log-no-pat">No scrape runs yet</td></tr>';
+        '<tr><td colspan="3" class="log-no-pat">No scrape runs yet</td></tr>';
       return;
     }
     document.getElementById('scrape-log-body').innerHTML = rows.map(r => {
       const val = r.pending ?? r.new;
       const n = parseInt(val) || 0;
+      const f = parseInt(r.found) || 0;
       return `<tr>
         <td class="muted">${fmtDateTime(r.run || r.run_at)}</td>
         <td>${logNum(val, n > 0 ? 'pos' : 'zero')}</td>
+        <td>${logNum(f || null, f > 0 ? 'pos' : 'zero')}</td>
       </tr>`;
     }).join('');
   }
@@ -536,7 +658,7 @@
       })
       .catch(err => {
         console.error('loadLogs failed:', err);
-        const msg = `<tr><td colspan="2" class="log-no-pat">Log error: ${err.message}</td></tr>`;
+        const msg = `<tr><td colspan="3" class="log-no-pat">Log error: ${err.message}</td></tr>`;
         document.getElementById('scrape-log-body').innerHTML = msg;
         document.getElementById('write-log-body').innerHTML  =
           `<tr><td colspan="5" class="log-no-pat">Log error: ${err.message}</td></tr>`;
@@ -586,7 +708,8 @@
     const icon   = document.getElementById(btnId + '-icon');
     const lbl    = document.getElementById(btnId + '-label');
     const others = ALL_RUN_BTNS.filter(id => id !== btnId).map(id => document.getElementById(id));
-    btn.classList.remove('spinning', 'running', 'queued', 'failed');
+    btn.classList.remove('spinning', 'running', 'queued', 'failed', 'confirm');
+    if (_runConfirmTimers[btnId]) { clearTimeout(_runConfirmTimers[btnId]); delete _runConfirmTimers[btnId]; }
     btn.disabled = false;
     if (state === 'dispatching') { btn.disabled = true; btn.classList.add('spinning'); icon.innerHTML = SVG_SPIN;  lbl.textContent = label;     others.forEach(b => b && (b.disabled = true));  }
     if (state === 'running')     { btn.disabled = true; btn.classList.add('running');  icon.innerHTML = SVG_SPIN;  lbl.textContent = 'Running…'; others.forEach(b => b && (b.disabled = true));  }
@@ -595,17 +718,20 @@
     if (state === 'reset')       { icon.innerHTML = BTN_DEFAULT_ICON[btnId] ?? SVG_SEARCH; lbl.textContent = label;    others.forEach(b => b && (b.disabled = false)); }
   }
 
-  function _pollRun(workflow, btnId, label, attempt) {
+  function _pollRun(workflow, btnId, label, attempt, runId) {
     if (attempt > 36) { _setBtnState(btnId, 'reset', label); return; } // 6 min timeout
+    const delay = attempt === 0 ? 8000 : 10000;
     setTimeout(() => {
-      fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`, {
-        headers: { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' },
-      })
+      const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
+      const url = runId
+        ? `https://api.github.com/repos/jayreck996/py-job/actions/runs/${runId}`
+        : `https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`;
+      fetch(url, { headers })
         .then(r => r.ok ? r.json() : null)
         .then(data => {
-          const run = data?.workflow_runs?.[0];
+          const run = runId ? data : data?.workflow_runs?.[0];
           if (!run || run.status !== 'completed') {
-            _pollRun(workflow, btnId, label, attempt + 1);
+            _pollRun(workflow, btnId, label, attempt + 1, runId);
             return;
           }
           if (run.conclusion === 'success') {
@@ -616,8 +742,8 @@
           }
           setTimeout(() => _setBtnState(btnId, 'reset', label), 5000);
         })
-        .catch(() => _pollRun(workflow, btnId, label, attempt + 1));
-    }, attempt === 0 ? 8000 : 10000);
+        .catch(() => _pollRun(workflow, btnId, label, attempt + 1, runId));
+    }, delay);
   }
 
   function _syncButtonStates() {
@@ -634,7 +760,7 @@
           const run = data?.workflow_runs?.[0];
           if (run && (run.status === 'in_progress' || run.status === 'queued')) {
             _setBtnState(btnId, 'running', label);
-            _pollRun(workflow, btnId, label, 0);
+            _pollRun(workflow, btnId, label, 0, run.id);
           }
         })
         .catch(() => {});
@@ -647,21 +773,46 @@
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         const run = d?.workflow_runs?.[0];
-        return run && (run.status === 'in_progress' || run.status === 'queued');
+        return (run && (run.status === 'in_progress' || run.status === 'queued')) ? run.id : null;
       })
-      .catch(() => false);
+      .catch(() => null);
+  }
+
+  function _discoverRunId(workflow, sinceMs, attempt) {
+    if (attempt > 6) return Promise.resolve(null);
+    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
+    return new Promise(resolve => setTimeout(resolve, attempt === 0 ? 5000 : 3000))
+      .then(() => fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=5`, { headers }))
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const run = d?.workflow_runs?.find(r => new Date(r.created_at).getTime() >= sinceMs);
+        return run ? run.id : _discoverRunId(workflow, sinceMs, attempt + 1);
+      })
+      .catch(() => null);
   }
 
   function triggerWorkflow(workflow, btnId, label) {
     if (!LOG_PAT) return;
+    const btn = document.getElementById(btnId);
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      document.getElementById(btnId + '-label').textContent = 'Confirm?';
+      _runConfirmTimers[btnId] = setTimeout(() => {
+        btn.classList.remove('confirm');
+        document.getElementById(btnId + '-label').textContent = label;
+        delete _runConfirmTimers[btnId];
+      }, 4000);
+      return;
+    }
     _setBtnState(btnId, 'dispatching', label);
     _isWorkflowActive(workflow)
-      .then(active => {
-        if (active) {
+      .then(runId => {
+        if (runId) {
           _setBtnState(btnId, 'running', label);
-          _pollRun(workflow, btnId, label, 0);
+          _pollRun(workflow, btnId, label, 0, runId);
           return;
         }
+        const dispatchedAt = Date.now();
         return fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
           method: 'POST',
           headers: {
@@ -673,7 +824,8 @@
         }).then(r => {
           if (r.status === 204) {
             _setBtnState(btnId, 'running', label);
-            _pollRun(workflow, btnId, label, 0);
+            _discoverRunId(workflow, dispatchedAt, 0)
+              .then(id => _pollRun(workflow, btnId, label, 0, id));
           } else {
             _setBtnState(btnId, 'failed', label);
             setTimeout(() => _setBtnState(btnId, 'reset', label), 4000);
