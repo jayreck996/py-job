@@ -5,3 +5,4 @@ mac-mini/.env
 mac-mini/linkedin_storage_state.json*
 mac-mini/*.log
 __pycache__/
+docs/local-config.js
