@@ -471,8 +471,8 @@
     document.getElementById('write-log-body').innerHTML = rows.map(r => {
       const badge = r.type === 'pending'
         ? `<span class="badge b-pending">pending</span>`
-        : `<span class="badge b-check">check</span>`;
-      const p = parseInt(r.pending ?? r.new ?? (r.type === 'check' ? r.requeued : '')) || 0;
+        : `<span class="badge b-check">applied</span>`;
+      const p = parseInt(r.pending ?? r.new ?? (r.type === 'applied' || r.type === 'check' ? r.requeued : '')) || 0;
       const f = parseInt(r.flagged) || 0;
       const a = parseInt(r.applied ?? r.confirmed) || 0;
       return `<tr>
@@ -515,7 +515,7 @@
         const text = atob(data.content.replace(/\n/g, ''));
         const all  = parseCSV(text);
         _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
-        _writeLog    = all.filter(r => r.type === 'pending' || r.type === 'check').reverse();
+        _writeLog    = all.filter(r => r.type === 'pending' || r.type === 'applied' || r.type === 'check').reverse();
         _scrapeShown = LOG_PAGE;
         _writeShown  = LOG_PAGE;
         renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));

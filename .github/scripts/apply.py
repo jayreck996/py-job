@@ -208,7 +208,7 @@ def main():
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append_log(RUN_LOG, {"run": now, "type": "check",
+        append_log(RUN_LOG, {"run": now, "type": "applied",
                              "pending": flagged, "flagged": "", "applied": confirmed})
 
 
