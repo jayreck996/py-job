@@ -448,6 +448,9 @@
       renderWriteLog([]);
       return;
     }
+    document.getElementById('log-row').style.display = '';
+    renderScrapeLog([]);
+    renderWriteLog([]);
     const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
     fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
       .then(r => r.ok ? r.json() : null)
@@ -459,7 +462,6 @@
         const writeRows  = all.filter(r => r.type === 'pending' || r.type === 'check').slice(-10).reverse();
         renderScrapeLog(scrapeRows);
         renderWriteLog(writeRows);
-        document.getElementById('log-row').style.display = '';
       })
       .catch(() => {});
   }
