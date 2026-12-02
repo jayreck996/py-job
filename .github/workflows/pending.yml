@@ -1,6 +1,8 @@
 name: pending
 
 on:
+  schedule:
+    - cron: "30 8 * * *"
   workflow_dispatch: {}
 
 concurrency:
