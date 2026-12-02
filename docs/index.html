@@ -567,6 +567,26 @@
     }, attempt === 0 ? 8000 : 10000);
   }
 
+  function _syncButtonStates() {
+    if (!LOG_PAT) return;
+    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
+    [
+      { workflow: 'scrape.yml',  btnId: 'scrape-btn',  label: 'Scrape' },
+      { workflow: 'pending.yml', btnId: 'pending-btn', label: 'Apply pending' },
+    ].forEach(({ workflow, btnId, label }) => {
+      fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`, { headers })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          const run = data?.workflow_runs?.[0];
+          if (run && (run.status === 'in_progress' || run.status === 'queued')) {
+            _setBtnState(btnId, 'running', label);
+            _pollRun(workflow, btnId, label, 0);
+          }
+        })
+        .catch(() => {});
+    });
+  }
+
   function _isAnyRunActive() {
     const workflows = ['scrape.yml', 'pending.yml', 'run-jobs.yml'];
     const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
@@ -635,6 +655,7 @@
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
     loadData();
+    _syncButtonStates();
   }
 
   function checkGate() {
