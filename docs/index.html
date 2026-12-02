@@ -115,9 +115,21 @@
 
     .log-row { display: flex; gap: 16px; margin-bottom: 24px; }
     .log-panel { flex: 1; min-width: 0; }
-    .log-panel-title { font-size: 12px; font-weight: 600; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 8px; }
+    .log-panel-header {
+      display: flex; align-items: center; gap: 7px;
+      margin-bottom: 8px;
+    }
+    .log-panel-title { font-size: 12px; font-weight: 600; color: var(--c-muted); text-transform: uppercase; letter-spacing: .04em; }
     .log-panel table { font-size: 12px; }
     .log-panel td, .log-panel th { padding: 7px 12px; }
+    .log-panel th { cursor: default; }
+    .log-num { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .log-num.pos { color: var(--c-green); }
+    .log-num.warn { color: var(--c-yellow); }
+    .log-num.zero { color: var(--c-muted); }
+    .b-scrape { background: var(--c-surface2); color: var(--c-muted); }
+    .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
+    .log-no-pat { text-align: center; padding: 18px; color: var(--c-muted); font-size: 12px; }
     @media (max-width: 600px) { .log-row { flex-direction: column; } }
 
     .msg { text-align: center; padding: 56px; color: var(--c-muted); }
@@ -227,7 +239,10 @@
 <div class="container">
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
-      <div class="log-panel-title">Scrape runs</div>
+      <div class="log-panel-header">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
+        <span class="log-panel-title">Scrape runs</span>
+      </div>
       <div class="table-wrap">
         <table id="scrape-log-tbl">
           <thead><tr>
@@ -238,11 +253,14 @@
       </div>
     </div>
     <div class="log-panel">
-      <div class="log-panel-title">Write runs</div>
+      <div class="log-panel-header">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
+        <span class="log-panel-title">Write runs</span>
+      </div>
       <div class="table-wrap">
         <table id="write-log-tbl">
           <thead><tr>
-            <th>Run</th><th>Type</th><th>Result</th>
+            <th>Run</th><th>Type</th><th>✓</th><th>✗</th>
           </tr></thead>
           <tbody id="write-log-body"></tbody>
         </table>
@@ -383,36 +401,57 @@
       ' ' + d.toLocaleTimeString('en-NZ', { hour:'2-digit', minute:'2-digit', hour12: false });
   }
 
+  function logNum(n, cls) {
+    return `<span class="log-num ${cls}">${n ?? '—'}</span>`;
+  }
+
   function renderScrapeLog(rows) {
-    document.getElementById('scrape-log-body').innerHTML = rows.map(r =>
-      `<tr>
+    if (!rows.length) {
+      document.getElementById('scrape-log-body').innerHTML =
+        '<tr><td colspan="3" class="log-no-pat">No scrape runs yet</td></tr>';
+      return;
+    }
+    document.getElementById('scrape-log-body').innerHTML = rows.map(r => {
+      const n = parseInt(r.new) || 0;
+      return `<tr>
         <td class="muted">${fmtDateTime(r.run_at)}</td>
-        <td>${r.found||'—'}</td>
-        <td style="color:var(--c-green)">${r.new||'0'}</td>
-      </tr>`
-    ).join('') || '<tr><td colspan="3" class="muted" style="text-align:center">No runs yet</td></tr>';
+        <td class="muted">${r.found || '—'}</td>
+        <td>${logNum(r.new, n > 0 ? 'pos' : 'zero')}</td>
+      </tr>`;
+    }).join('');
   }
 
   function renderWriteLog(rows) {
+    if (!rows.length) {
+      document.getElementById('write-log-body').innerHTML =
+        '<tr><td colspan="4" class="log-no-pat">No write runs yet</td></tr>';
+      return;
+    }
     document.getElementById('write-log-body').innerHTML = rows.map(r => {
       const isPending = r.type === 'pending';
       const badge = isPending
         ? `<span class="badge b-pending">pending</span>`
-        : `<span class="badge b-applied">check</span>`;
-      const result = isPending
-        ? `${r.applied||0} applied · <span style="color:var(--c-yellow)">${r.flagged||0} flagged</span>`
-        : `${r.confirmed||0} confirmed · <span style="color:var(--c-yellow)">${r.requeued||0} requeued</span>`;
+        : `<span class="badge b-check">check</span>`;
+      const good  = isPending ? parseInt(r.applied)   || 0 : parseInt(r.confirmed) || 0;
+      const bad   = isPending ? parseInt(r.flagged)   || 0 : parseInt(r.requeued)  || 0;
       return `<tr>
         <td class="muted">${fmtDateTime(r.run_at)}</td>
         <td>${badge}</td>
-        <td>${result}</td>
+        <td>${logNum(good, good > 0 ? 'pos' : 'zero')}</td>
+        <td>${logNum(bad,  bad  > 0 ? 'warn' : 'zero')}</td>
       </tr>`;
-    }).join('') || '<tr><td colspan="3" class="muted" style="text-align:center">No runs yet</td></tr>';
+    }).join('');
   }
 
   function loadLogs() {
     const pat = localStorage.getItem(PAT_KEY);
-    if (!pat) return;
+    if (!pat) {
+      const msg = '<tr><td colspan="3" class="log-no-pat">Enter a GitHub PAT at login to view logs</td></tr>';
+      document.getElementById('scrape-log-body').innerHTML = msg;
+      document.getElementById('write-log-body').innerHTML = msg.replace('colspan="3"', 'colspan="4"');
+      document.getElementById('log-row').style.display = '';
+      return;
+    }
     const headers = { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github+json' };
     fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
       .then(r => r.ok ? r.json() : null)
