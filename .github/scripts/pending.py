@@ -279,7 +279,7 @@ def main():
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         append_log(RUN_LOG, {"run": now, "type": "pending",
-                             "pending": len(to_apply), "flagged": flagged, "applied": applied})
+                             "pending": applied + flagged, "flagged": flagged, "applied": applied})
 
 
 if __name__ == "__main__":
