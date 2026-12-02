@@ -156,7 +156,10 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
         modal = page.query_selector(MODAL_SEL)
         if not modal:
             if modal_ever_seen:
-                return "applied"   # modal was open, now closed → submitted
+                # Verify closure was a successful submission, not an error/timeout
+                if page.query_selector(SUCCESS_SEL):
+                    return "applied"
+                return "needs-review"
             else:
                 return "failed"    # modal never opened — Easy Apply button didn't work
 
@@ -260,14 +263,11 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
         if submit_btn:
             submit_btn.click()
             time.sleep(3)
-            # Check for success message; if modal is gone or success shown, treat as applied
-            if page.query_selector(
-                ".artdeco-inline-feedback--success, h3:has-text('Application submitted')"
-            ):
+            if page.query_selector(SUCCESS_SEL):
                 return "applied"
             if not page.query_selector("[data-test-modal-id='easy-apply-modal']"):
                 return "applied"
-            return "applied"
+            return "needs-review"   # modal still open after submit — something went wrong
         elif next_btn:
             next_btn.click()
             time.sleep(2)   # wait for LinkedIn's form AJAX to settle before re-reading DOM
