@@ -26,18 +26,18 @@ _resume_env    = os.environ.get("RESUME_PDF", "")
 RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
-WRITE_LOG      = os.environ.get("WRITE_LOG", "")
+RUN_LOG        = os.environ.get("RUN_LOG", "")
 RUN_MODE       = "pending"
 REQUEST_TIMEOUT = 300
 
-WRITE_LOG_FIELDS = ["run_at", "type", "applied", "flagged", "confirmed", "requeued"]
+LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
 
 
 def append_log(path: str, row: dict):
     p = Path(path)
     write_header = not p.exists()
     with p.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=WRITE_LOG_FIELDS)
+        w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
             w.writeheader()
         w.writerow(row)
@@ -149,8 +149,10 @@ def main():
     print(f"\nResults: {applied} applied, {flagged} needs-review")
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
-    if WRITE_LOG:
-        append_log(WRITE_LOG, {"run_at": now, "type": "pending", "applied": applied, "flagged": flagged, "confirmed": "", "requeued": ""})
+    if RUN_LOG:
+        append_log(RUN_LOG, {"run_at": now, "job": "PY-JOB/LINKEDIN", "type": "pending",
+                             "applied": applied, "flagged": flagged,
+                             "confirmed": "", "requeued": "", "found": "", "new": ""})
 
 
 if __name__ == "__main__":

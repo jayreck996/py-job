@@ -26,17 +26,17 @@ JOBS_CSV         = Path(os.environ["JOBS_CSV"])
 SEARCH_KEYWORDS  = os.environ.get("SEARCH_KEYWORDS", "service desk")
 SEARCH_LOCATION  = os.environ.get("SEARCH_LOCATION", "")
 SEARCH_MAX       = int(os.environ.get("SEARCH_MAX", "50"))
-SCRAPE_LOG       = os.environ.get("SCRAPE_LOG", "")
+RUN_LOG          = os.environ.get("RUN_LOG", "")
 REQUEST_TIMEOUT  = 120
 
-SCRAPE_LOG_FIELDS = ["run_at", "found", "new"]
+LOG_FIELDS = ["run_at", "job", "type", "applied", "flagged", "confirmed", "requeued", "found", "new"]
 
 
-def append_log(path: str, row: dict, fieldnames: list):
+def append_log(path: str, row: dict):
     p = Path(path)
     write_header = not p.exists()
     with p.open("a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=fieldnames)
+        w = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if write_header:
             w.writeheader()
         w.writerow(row)
@@ -120,8 +120,10 @@ def main():
         new_count += 1
 
     print(f"New jobs added: {new_count}", flush=True)
-    if SCRAPE_LOG:
-        append_log(SCRAPE_LOG, {"run_at": now, "found": len(jobs), "new": new_count}, SCRAPE_LOG_FIELDS)
+    if RUN_LOG:
+        append_log(RUN_LOG, {"run_at": now, "job": "PY-JOB/LINKEDIN", "type": "scrape",
+                             "found": len(jobs), "new": new_count,
+                             "applied": "", "flagged": "", "confirmed": "", "requeued": ""})
     if new_count == 0:
         print("No new jobs — CSV unchanged.")
         return

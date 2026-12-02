@@ -1,7 +1,7 @@
 name: run-jobs
 
 # Full daily pipeline — three jobs run in order:
-#   1. read  — scrape LinkedIn for new pending jobs
+#   1. read    — scrape LinkedIn for new pending jobs
 #   2. pending — apply to pending jobs via Mac mini Easy Apply
 #   3. check   — verify applied jobs (downgrade false positives to needs-review)
 
@@ -49,6 +49,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.XLS_PAT }}
 
+      - name: Check out LOG
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.cfg.outputs.log_repository }}
+          ref: main
+          path: ${{ steps.cfg.outputs.log_checkout_path }}
+          fetch-depth: 0
+          token: ${{ secrets[steps.cfg.outputs.log_pat_name] }}
+
       - name: Scrape LinkedIn jobs
         env:
           SCRAPE_URL:              ${{ secrets[steps.cfg.outputs.scrape_url_secret] }}
@@ -59,7 +68,7 @@ jobs:
           SEARCH_KEYWORDS:         ${{ steps.cfg.outputs.search_keywords }}
           SEARCH_LOCATION:         ${{ steps.cfg.outputs.search_location }}
           SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
-          SCRAPE_LOG:              docs/scrape-log.csv
+          RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
         run: python3 .github/scripts/scrape_jobs.py
 
       - name: Publish updated jobs CSV
@@ -71,17 +80,14 @@ jobs:
             "chore(read): daily LinkedIn scrape $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/scrape-log.csv
+      - name: Publish LOG.log
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/scrape-log.csv
-          git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): update scrape-log.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          for i in 1 2 3; do
-            git push && break
-            git pull --rebase origin main
-          done
+          log_rel="${{ steps.cfg.outputs.log_file }}"
+          checkout="${{ steps.cfg.outputs.log_checkout_path }}"
+          bash .github/scripts/publish-changes.sh \
+            "$checkout" \
+            "chore(log): scrape run $(date -u +%Y-%m-%d)" \
+            "${log_rel#${checkout}/}"
 
   pending:
     needs: read
@@ -119,6 +125,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.XLS_PAT }}
 
+      - name: Check out LOG
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.cfg.outputs.log_repository }}
+          ref: main
+          path: ${{ steps.cfg.outputs.log_checkout_path }}
+          fetch-depth: 0
+          token: ${{ secrets[steps.cfg.outputs.log_pat_name] }}
+
       - name: Apply to pending jobs
         env:
           APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
@@ -128,7 +143,7 @@ jobs:
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
-          WRITE_LOG:               docs/write-log.csv
+          RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
         run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV
@@ -140,18 +155,27 @@ jobs:
             "chore(pending): update statuses $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/jobs.csv and write-log.csv
+      - name: Publish docs/jobs.csv
         run: |
           cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv docs/write-log.csv
+          git add docs/jobs.csv
           git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv + write-log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for i in 1 2 3; do
             git push && break
             git pull --rebase origin main
           done
+
+      - name: Publish LOG.log
+        run: |
+          log_rel="${{ steps.cfg.outputs.log_file }}"
+          checkout="${{ steps.cfg.outputs.log_checkout_path }}"
+          bash .github/scripts/publish-changes.sh \
+            "$checkout" \
+            "chore(log): pending run $(date -u +%Y-%m-%d)" \
+            "${log_rel#${checkout}/}"
 
   check:
     needs: pending
@@ -189,6 +213,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.XLS_PAT }}
 
+      - name: Check out LOG
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.cfg.outputs.log_repository }}
+          ref: main
+          path: ${{ steps.cfg.outputs.log_checkout_path }}
+          fetch-depth: 0
+          token: ${{ secrets[steps.cfg.outputs.log_pat_name] }}
+
       - name: Check applied jobs for false positives
         env:
           APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
@@ -197,7 +230,7 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
-          WRITE_LOG:               docs/write-log.csv
+          RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
         run: python3 .github/scripts/apply.py
 
       - name: Publish updated jobs CSV
@@ -209,15 +242,24 @@ jobs:
             "chore(check): verify applied $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/jobs.csv and write-log.csv
+      - name: Publish docs/jobs.csv
         run: |
           cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv docs/write-log.csv
+          git add docs/jobs.csv
           git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv + write-log $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           for i in 1 2 3; do
             git push && break
             git pull --rebase origin main
           done
+
+      - name: Publish LOG.log
+        run: |
+          log_rel="${{ steps.cfg.outputs.log_file }}"
+          checkout="${{ steps.cfg.outputs.log_checkout_path }}"
+          bash .github/scripts/publish-changes.sh \
+            "$checkout" \
+            "chore(log): check run $(date -u +%Y-%m-%d)" \
+            "${log_rel#${checkout}/}"

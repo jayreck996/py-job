@@ -70,15 +70,19 @@ def main():
     xls_checkout = cfg.get("repositories", {}).get("xls_checkout", "XLS")
     pdf_repo     = required(cfg, "repositories", "pdf")
     pdf_checkout = cfg.get("repositories", {}).get("pdf_checkout", "PDF")
+    log_repo     = required(cfg, "repositories", "log")
+    log_checkout = cfg.get("repositories", {}).get("log_checkout", "LOG")
     jobs_csv     = required(cfg, "paths", "jobs_csv")
     resume_pdf   = required(cfg, "paths", "resume_pdf")
     xls_path     = required(cfg, "paths", "xls_path")
+    log_file     = required(cfg, "paths", "log_file")
 
     secrets = cfg.get("secrets", {})
     scrape_secret  = secrets.get("scrape_url",    "PY_JOB_SCRAPE_URL")
     apply_secret   = secrets.get("apply_url",     "PY_JOB_APPLY_URL")
     shared_secret  = secrets.get("shared_secret", "PY_JOB_SHARED_SECRET")
     phone_secret   = secrets.get("phone",         "PY_JOB_PHONE")
+    log_pat        = secrets.get("log_pat",        "LOG_PAT")
 
     read_cfg  = cfg.get("steps", {}).get("read", {})
     write_cfg = cfg.get("steps", {}).get("write", {})
@@ -89,13 +93,17 @@ def main():
         "xls_checkout_path": xls_checkout,
         "pdf_repository":    pdf_repo,
         "pdf_checkout_path": pdf_checkout,
+        "log_repository":    log_repo,
+        "log_checkout_path": log_checkout,
         "jobs_csv":          jobs_csv,
         "resume_pdf":        resume_pdf,
         "xls_path":          xls_path,
+        "log_file":          log_file,
         "scrape_url_secret": scrape_secret,
         "apply_url_secret":  apply_secret,
         "shared_secret_name": shared_secret,
         "phone_secret_name": phone_secret,
+        "log_pat_name":      log_pat,
         "search_keywords":   search.get("keywords", "service desk"),
         "search_location":   search.get("location", ""),
         "search_max":        str(search.get("max_results", 50)),

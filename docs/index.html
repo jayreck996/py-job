@@ -161,7 +161,8 @@
       text-align: center;
     }
     .gate-box h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-    .gate-box p  { font-size: 13px; color: var(--c-muted); margin-bottom: 24px; }
+    .gate-box p  { font-size: 13px; color: var(--c-muted); margin-bottom: 16px; }
+    .gate-box .gate-label { font-size: 11px; color: var(--c-muted); text-align: left; margin-bottom: 4px; }
     .gate-box input {
       width: 100%;
       background: var(--c-bg);
@@ -195,8 +196,11 @@
 <div id="gate">
   <div class="gate-box">
     <h2>py-job dashboard</h2>
-    <p>Enter your email to continue</p>
+    <p>Enter your email and a read-only GitHub PAT for the LOG repo</p>
+    <div class="gate-label">Email</div>
     <input id="gate-input" type="email" placeholder="you@example.com" autocomplete="email">
+    <div class="gate-label">GitHub PAT (LOG repo read)</div>
+    <input id="gate-pat" type="password" placeholder="github_pat_…">
     <button onclick="checkGate()">Continue</button>
     <div class="gate-err" id="gate-err"></div>
   </div>
@@ -407,17 +411,22 @@
   }
 
   function loadLogs() {
-    const t = Date.now();
-    Promise.all([
-      fetch('scrape-log.csv?t=' + t).then(r => r.ok ? r.text() : '').catch(() => ''),
-      fetch('write-log.csv?t=' + t).then(r => r.ok ? r.text() : '').catch(() => ''),
-    ]).then(([scrapeText, writeText]) => {
-      const scrapeRows = scrapeText ? parseCSV(scrapeText).slice(-10).reverse() : [];
-      const writeRows  = writeText  ? parseCSV(writeText).slice(-10).reverse()  : [];
-      renderScrapeLog(scrapeRows);
-      renderWriteLog(writeRows);
-      document.getElementById('log-row').style.display = '';
-    });
+    const pat = localStorage.getItem(PAT_KEY);
+    if (!pat) return;
+    const headers = { 'Authorization': `Bearer ${pat}`, 'Accept': 'application/vnd.github+json' };
+    fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || !data.content) return;
+        const text = atob(data.content.replace(/\n/g, ''));
+        const all  = parseCSV(text);
+        const scrapeRows = all.filter(r => r.type === 'scrape').slice(-10).reverse();
+        const writeRows  = all.filter(r => r.type === 'pending' || r.type === 'check').slice(-10).reverse();
+        renderScrapeLog(scrapeRows);
+        renderWriteLog(writeRows);
+        document.getElementById('log-row').style.display = '';
+      })
+      .catch(() => {});
   }
 
   function loadData() {
@@ -460,6 +469,7 @@
 
   // ── Gate ─────────────────────────────────────────────────────────────────
   const GATE_KEY = 'pyjob_auth';
+  const PAT_KEY  = 'pyjob_pat';
 
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
@@ -468,8 +478,10 @@
 
   function checkGate() {
     const val = document.getElementById('gate-input').value.trim().toLowerCase();
+    const pat = document.getElementById('gate-pat').value.trim();
     if (val === 'md.repo.jay@gmail.com') {
       localStorage.setItem(GATE_KEY, val);
+      if (pat) localStorage.setItem(PAT_KEY, pat);
       openDashboard();
     } else {
       const inp = document.getElementById('gate-input');
@@ -480,6 +492,7 @@
   }
 
   document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkGate(); });
+  document.getElementById('gate-pat').addEventListener('keydown',   e => { if (e.key === 'Enter') checkGate(); });
 
   if (localStorage.getItem(GATE_KEY) === 'md.repo.jay@gmail.com') openDashboard();
 </script>
