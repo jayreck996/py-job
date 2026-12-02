@@ -569,18 +569,20 @@
   const SVG_X      = '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>';
   const SVG_CHECK_CIRCLE = '<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="m10.97 4.97-.02.022-3.473 4.425-2.093-2.094a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05"/>';
   const BTN_DEFAULT_ICON = { 'scrape-btn': SVG_SEARCH, 'pending-btn': SVG_BOLT, 'applied-btn': SVG_CHECK_CIRCLE };
+  const ALL_RUN_BTNS = ['scrape-btn', 'pending-btn', 'applied-btn'];
 
   function _setBtnState(btnId, state, label) {
-    const btn  = document.getElementById(btnId);
-    const icon = document.getElementById(btnId + '-icon');
-    const lbl  = document.getElementById(btnId + '-label');
+    const btn    = document.getElementById(btnId);
+    const icon   = document.getElementById(btnId + '-icon');
+    const lbl    = document.getElementById(btnId + '-label');
+    const others = ALL_RUN_BTNS.filter(id => id !== btnId).map(id => document.getElementById(id));
     btn.classList.remove('spinning', 'running', 'queued', 'failed');
     btn.disabled = false;
-    if (state === 'dispatching') { btn.disabled = true; btn.classList.add('spinning'); icon.innerHTML = SVG_SPIN;  lbl.textContent = label; }
-    if (state === 'running')     { btn.disabled = true; btn.classList.add('running');  icon.innerHTML = SVG_SPIN;  lbl.textContent = 'Running…'; }
-    if (state === 'done')        { btn.classList.add('queued');  icon.innerHTML = SVG_CHECK; lbl.textContent = 'Done'; }
-    if (state === 'failed')      { btn.classList.add('failed');  icon.innerHTML = SVG_X;     lbl.textContent = 'Failed'; }
-    if (state === 'reset')       { icon.innerHTML = BTN_DEFAULT_ICON[btnId] ?? SVG_SEARCH; lbl.textContent = label; }
+    if (state === 'dispatching') { btn.disabled = true; btn.classList.add('spinning'); icon.innerHTML = SVG_SPIN;  lbl.textContent = label;     others.forEach(b => b && (b.disabled = true));  }
+    if (state === 'running')     { btn.disabled = true; btn.classList.add('running');  icon.innerHTML = SVG_SPIN;  lbl.textContent = 'Running…'; others.forEach(b => b && (b.disabled = true));  }
+    if (state === 'done')        { btn.classList.add('queued');  icon.innerHTML = SVG_CHECK; lbl.textContent = 'Done';   others.forEach(b => b && (b.disabled = false)); }
+    if (state === 'failed')      { btn.classList.add('failed');  icon.innerHTML = SVG_X;     lbl.textContent = 'Failed'; others.forEach(b => b && (b.disabled = false)); }
+    if (state === 'reset')       { icon.innerHTML = BTN_DEFAULT_ICON[btnId] ?? SVG_SEARCH; lbl.textContent = label;    others.forEach(b => b && (b.disabled = false)); }
   }
 
   function _pollRun(workflow, btnId, label, attempt) {
