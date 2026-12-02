@@ -12,6 +12,7 @@ import csv
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -94,6 +95,9 @@ def _auth_headers() -> dict:
     return headers
 
 
+_SCRAPE_RETRY_DELAYS = [15, 30, 60]  # seconds; retry on 502/503/429/network errors
+
+
 def fetch_jobs() -> list:
     qs = urllib.parse.urlencode({
         "keywords": SEARCH_KEYWORDS,
@@ -101,19 +105,34 @@ def fetch_jobs() -> list:
         "max":      SEARCH_MAX,
     })
     url = f"{SCRAPE_URL}?{qs}"
-    req = urllib.request.Request(url, headers=_auth_headers())
-    try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
-            data = json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = e.read().decode(errors="replace")[:500]
-        raise RuntimeError(f"Scrape endpoint returned HTTP {e.code}: {body}") from e
+    max_attempts = len(_SCRAPE_RETRY_DELAYS) + 1
+    for attempt in range(1, max_attempts + 1):
+        req = urllib.request.Request(url, headers=_auth_headers())
+        try:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+                data = json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            body = e.read().decode(errors="replace")[:500]
+            if e.code in (429, 502, 503) and attempt < max_attempts:
+                delay = _SCRAPE_RETRY_DELAYS[attempt - 1]
+                print(f"[attempt {attempt}/{max_attempts}] HTTP {e.code} — retrying in {delay}s", flush=True)
+                time.sleep(delay)
+                continue
+            raise RuntimeError(f"Scrape endpoint returned HTTP {e.code}: {body}") from e
+        except Exception as e:
+            if attempt < max_attempts:
+                delay = _SCRAPE_RETRY_DELAYS[attempt - 1]
+                print(f"[attempt {attempt}/{max_attempts}] Network error: {e} — retrying in {delay}s", flush=True)
+                time.sleep(delay)
+                continue
+            raise
 
-    if isinstance(data, dict) and "error" in data:
-        raise RuntimeError(f"Scraper returned error: {data['error']}")
-    if not isinstance(data, list):
-        raise RuntimeError(f"Expected JSON array from scraper, got: {type(data).__name__}")
-    return data
+        if isinstance(data, dict) and "error" in data:
+            raise RuntimeError(f"Scraper returned error: {data['error']}")
+        if not isinstance(data, list):
+            raise RuntimeError(f"Expected JSON array from scraper, got: {type(data).__name__}")
+        return data
+    raise RuntimeError("fetch_jobs: exhausted retries (should not reach here)")
 
 
 def main():
