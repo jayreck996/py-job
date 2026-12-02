@@ -157,19 +157,6 @@ jobs:
             "chore(pending): update statuses $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish docs/jobs.csv
-        run: |
-          cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv
-          git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          for i in 1 2 3; do
-            git push && break
-            git pull --rebase origin main
-          done
-
       - name: Publish LOG.log
         run: |
           log_rel="${{ steps.cfg.outputs.log_file }}"
@@ -243,19 +230,6 @@ jobs:
             "$checkout" \
             "chore(check): verify applied $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
-
-      - name: Publish docs/jobs.csv
-        run: |
-          cp "${{ steps.cfg.outputs.jobs_csv }}" docs/jobs.csv
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/jobs.csv
-          git diff --cached --quiet && exit 0
-          git commit -m "chore(pages): refresh jobs.csv $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          for i in 1 2 3; do
-            git push && break
-            git pull --rebase origin main
-          done
 
       - name: Publish LOG.log
         run: |
