@@ -218,7 +218,6 @@ jobs:
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
-          APPLY_CAP:               ${{ steps.cfg.outputs.apply_cap }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
         run: python3 .github/scripts/apply.py
 
