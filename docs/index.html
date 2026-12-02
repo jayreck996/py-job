@@ -469,7 +469,7 @@
   }
 
   function loadLogs() {
-    if (!LOG_PAT || LOG_PAT === '__LOG_PAT_PLACEHOLDER__') {
+    if (!LOG_PAT) {
       document.getElementById('log-row').style.display = '';
       renderScrapeLog([]);
       renderWriteLog([]);
@@ -523,7 +523,7 @@
 
   // ── Workflow triggers ────────────────────────────────────────────────────
   function triggerWorkflow(workflow, btnId) {
-    if (!LOG_PAT || LOG_PAT === '__LOG_PAT_PLACEHOLDER__') return;
+    if (!LOG_PAT) return;
     const btn = document.getElementById(btnId);
     btn.disabled = true;
     btn.classList.add('spinning');
