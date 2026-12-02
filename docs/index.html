@@ -487,8 +487,8 @@
         if (!data || !data.content) return;
         const text = atob(data.content.replace(/\n/g, ''));
         const all  = parseCSV(text);
-        const scrapeRows = all.filter(r => r.type === 'scrape').slice(-10).reverse();
-        const writeRows  = all.filter(r => r.type === 'pending' || r.type === 'check').slice(-10).reverse();
+        const scrapeRows = all.filter(r => r.type === 'scrape').slice(-5).reverse();
+        const writeRows  = all.filter(r => r.type === 'pending' || r.type === 'check').slice(-5).reverse();
         renderScrapeLog(scrapeRows);
         renderWriteLog(writeRows);
       })
