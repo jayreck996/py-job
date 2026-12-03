@@ -77,12 +77,12 @@ def keyword_match(label: str, profile: dict) -> str | None:
     fires when ALL words appear in the label — no exact phrase required.
     Checks `prefill` first, then `screening_answers`.
     """
-    label_lower = label.lower()
+    label_words = set(_alias_words(label))
     for section in ("prefill", "screening_answers"):
         for keyword, answer in profile.get(section, {}).items():
             for alias in keyword.split("|"):
                 words = _alias_words(alias)
-                if words and all(w in label_lower for w in words):
+                if words and all(w in label_words for w in words):
                     return str(answer)
     return None
 
