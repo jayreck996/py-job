@@ -302,13 +302,18 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
             if not q_text:
                 continue
             answer = answer_text_input(q_text, profile)
+            minlen = int(inp.get_attribute("minlength") or 0)
             if answer is None:
                 if _is_required(inp, page):
-                    inp.fill("NA")
+                    fallback = "NA" if minlen <= 2 else (profile.get("summary") or "NA")
+                    if len(fallback) < minlen:
+                        fallback = (fallback + " " + (profile.get("summary") or ""))[:minlen]
+                    inp.fill(fallback)
                     time.sleep(0.3)
                 # optional and unanswerable — leave blank
             elif answer:
-                inp.fill(answer)
+                fill_val = answer if len(answer) >= minlen else answer + " " + (profile.get("summary") or "")
+                inp.fill(fill_val[:int(inp.get_attribute("maxlength") or len(fill_val))])
                 time.sleep(0.3)
 
         # ── Advance / submit ──────────────────────────────────────────────────
