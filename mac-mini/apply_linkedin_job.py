@@ -201,11 +201,11 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
 
         # ── Radio / checkbox groups ───────────────────────────────────────────
         for fieldset in modal.query_selector_all("fieldset"):
-            # Resume selection step — click the first radio to pick the uploaded resume
+            # Resume selection step — click the first radio label to pick the uploaded resume
             if fieldset.query_selector("[componentkey='easyApplyUploadedResumeRef']"):
-                radio = fieldset.query_selector("input[type='radio']")
-                if radio and not radio.is_checked():
-                    radio.click()
+                label = fieldset.query_selector("label")
+                if label:
+                    label.click()
                     time.sleep(0.5)
                 continue
             legend = fieldset.query_selector("legend")
@@ -215,24 +215,26 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
                 question_text = first_radio.get_attribute("aria-label") or "" if first_radio else ""
             if not question_text:
                 continue
-            answer_val = keyword_match(question_text, profile)
             radios = fieldset.query_selector_all("input[type='radio']")
             already_checked = any(r.is_checked() for r in radios)
             if already_checked:
                 continue
+            answer_val = keyword_match(question_text, profile)
             if answer_val:
-                radio = (
-                    fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
-                    or fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
+                # Try label text match first (labels are clickable; inputs may be hidden)
+                target = (
+                    fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
                     or fieldset.query_selector(f"label:has-text('{answer_val}')")
+                    or fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
                 )
-                if radio:
-                    radio.click()
+                if target:
+                    target.click()
                     time.sleep(0.3)
                     continue
-            # no keyword match and nothing checked — pick first radio to unblock the form
-            if radios:
-                radios[0].click()
+            # no keyword match and nothing checked — click the first label to unblock
+            first_label = fieldset.query_selector("label")
+            if first_label:
+                first_label.click()
                 time.sleep(0.3)
 
         # ── Dropdowns ─────────────────────────────────────────────────────────
