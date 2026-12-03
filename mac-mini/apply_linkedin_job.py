@@ -70,6 +70,16 @@ def _alias_words(alias: str) -> list[str]:
     return [w for w in alias.strip().lower().split() if w not in _STOP_WORDS and len(w) > 2]
 
 
+def _word_set(text: str) -> set[str]:
+    """Split text into word tokens, stripping punctuation — no filtering.
+    Used for answer-side matching where short words like 'No', '2' must be kept."""
+    return {
+        "".join(ch for ch in token if ch.isalnum())
+        for token in text.lower().split()
+        if any(ch.isalnum() for ch in token)
+    }
+
+
 def keyword_match(label: str, profile: dict) -> str | None:
     """Return the configured answer whose alias words all appear in label, or None.
 
@@ -284,12 +294,12 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
                 continue
             answer_val = keyword_match(question_text, profile)
             if answer_val:
-                # Try label text match first (labels are clickable; inputs may be hidden)
-                target = (
-                    fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
-                    or fieldset.query_selector(f"label:has-text('{answer_val}')")
-                    or fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
-                )
+                av_words = _word_set(answer_val)
+                target = None
+                for lbl in fieldset.query_selector_all("label"):
+                    if av_words and av_words <= _word_set(lbl.inner_text()):
+                        target = lbl
+                        break
                 if target:
                     target.click()
                     time.sleep(0.3)
