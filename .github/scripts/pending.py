@@ -289,9 +289,14 @@ def main():
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
-        remaining = len(pending) - len(to_apply)
-        append_log(RUN_LOG, {"run": now, "type": "pending",
-                             "pending": remaining, "flagged": flagged, "applied": applied})
+        all_rows = list(rows_by_id.values())
+        append_log(RUN_LOG, {
+            "run":     now,
+            "type":    "pending",
+            "pending": sum(1 for r in all_rows if r.get("status") == "pending"),
+            "flagged": sum(1 for r in all_rows if r.get("status") == "needs-review"),
+            "applied": sum(1 for r in all_rows if r.get("status") == "applied"),
+        })
 
 
 if __name__ == "__main__":
