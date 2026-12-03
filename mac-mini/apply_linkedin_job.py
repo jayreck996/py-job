@@ -216,15 +216,27 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
             if not question_text:
                 continue
             answer_val = keyword_match(question_text, profile)
-            if not answer_val:
+            radios = fieldset.query_selector_all("input[type='radio']")
+            already_checked = any(r.is_checked() for r in radios)
+            if already_checked:
                 continue
-            radio = (
-                fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
-                or fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
-                or fieldset.query_selector(f"label:has-text('{answer_val}')")
+            if answer_val:
+                radio = (
+                    fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
+                    or fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
+                    or fieldset.query_selector(f"label:has-text('{answer_val}')")
+                )
+                if radio:
+                    radio.click()
+                    time.sleep(0.3)
+                    continue
+            # required but unanswerable — pick first available radio as fallback
+            is_req = (
+                fieldset.get_attribute("aria-required") == "true"
+                or (legend and "*" in (legend.inner_text() or ""))
             )
-            if radio:
-                radio.click()
+            if is_req and radios:
+                radios[0].click()
                 time.sleep(0.3)
 
         # ── Dropdowns ─────────────────────────────────────────────────────────
@@ -233,16 +245,25 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
             label_el  = (page.query_selector(f"label[for='{sel_id}']") if sel_id else None)
             q_text    = label_el.inner_text().strip() if label_el else ""
             answer_val = keyword_match(q_text, profile) if q_text else None
-            if not answer_val:
-                continue
-            try:
-                select.select_option(label=answer_val, timeout=5000)
-            except Exception:
+            current_val = select.input_value()
+            if answer_val:
                 try:
-                    select.select_option(value=answer_val.lower(), timeout=5000)
+                    select.select_option(label=answer_val, timeout=5000)
                 except Exception:
-                    pass
-            time.sleep(0.3)
+                    try:
+                        select.select_option(value=answer_val.lower(), timeout=5000)
+                    except Exception:
+                        pass
+                time.sleep(0.3)
+            elif not current_val:
+                # required dropdown with no keyword match — pick first non-empty option
+                options = select.query_selector_all("option")
+                for opt in options:
+                    val = opt.get_attribute("value") or ""
+                    if val and val != "Select an option":
+                        select.select_option(value=val, timeout=3000)
+                        time.sleep(0.3)
+                        break
 
         # ── Text inputs / textareas ───────────────────────────────────────────
         for inp in modal.query_selector_all(
