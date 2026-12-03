@@ -138,7 +138,7 @@ SUCCESS_SEL = (
 )
 
 
-def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None) -> tuple[str, str]:
+def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns (status, notes) where status is one of
@@ -173,19 +173,14 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             phone_input.fill(phone)
             time.sleep(0.4)
 
-        # ── Resume upload ─────────────────────────────────────────────────────
-        if resume_path and resume_path.exists():
-            upload = modal.query_selector(
-                "input[type='file'][accept*='pdf'], input[type='file'][accept*='.pdf']"
-            )
-            if upload:
-                upload.set_input_files(str(resume_path))
-                time.sleep(2)
-
         # ── Radio / checkbox groups ───────────────────────────────────────────
         for fieldset in modal.query_selector_all("fieldset"):
-            # Skip the resume-choice radio (LinkedIn's "use uploaded resume" UI)
+            # Resume selection step — click the first radio to pick the uploaded resume
             if fieldset.query_selector("[componentkey='easyApplyUploadedResumeRef']"):
+                radio = fieldset.query_selector("input[type='radio']")
+                if radio and not radio.is_checked():
+                    radio.click()
+                    time.sleep(0.5)
                 continue
             legend = fieldset.query_selector("legend")
             question_text = legend.inner_text().strip() if legend else ""
@@ -333,7 +328,7 @@ def main() -> None:
             easy_btn.click()
             time.sleep(2)
 
-            status, notes = handle_form(page, args.phone, profile, resume_path)
+            status, notes = handle_form(page, args.phone, profile)
             result(status, notes)
 
         except Exception as e:
