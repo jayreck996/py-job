@@ -197,10 +197,21 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
         current_modal_text = modal.inner_text()
         if prev_modal_text and current_modal_text == prev_modal_text:
             err_els = modal.query_selector_all(
-                "[data-test-inline-feedback--error], .artdeco-inline-feedback--error"
+                "[data-test-inline-feedback--error], "
+                ".artdeco-inline-feedback--error, "
+                ".fb-dash-form-element__error-message, "
+                "[data-test-form-element-error], "
+                ".error-container, "
+                "[aria-live='assertive'], "
+                "[role='alert']"
             )
             err_msgs = [e.inner_text().strip() for e in err_els if e.inner_text().strip()]
-            detail   = "; ".join(err_msgs) if err_msgs else "validation error (no message found)"
+            if err_msgs:
+                detail = "; ".join(err_msgs)
+            else:
+                # dump a snippet of modal HTML to diagnose the unknown error element
+                html_snip = (modal.inner_html() or "")[:600].replace("\n", " ")
+                detail = f"validation error (no message found) | html: {html_snip}"
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 
