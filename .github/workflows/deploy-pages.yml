@@ -26,8 +26,8 @@ jobs:
           LOG_PAT: ${{ secrets.LOG_PAT }}
         run: |
           set -euo pipefail
-          gh api repos/jayreck996/XLS/contents/PY-JOB/LINKEDIN/jobs.csv -H "Authorization: Bearer $XLS_PAT" --jq '.content' | base64 --decode > docs/jobs.csv
-          gh api repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log -H "Authorization: Bearer $LOG_PAT" --jq '.content' | base64 --decode > docs/log.csv
+          GH_TOKEN="$XLS_PAT" gh api repos/jayreck996/XLS/contents/PY-JOB/LINKEDIN/jobs.csv --jq '.content' | base64 --decode > docs/jobs.csv
+          GH_TOKEN="$LOG_PAT" gh api repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log --jq '.content' | base64 --decode > docs/log.csv
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
