@@ -163,19 +163,25 @@ SUCCESS_SEL = (
 )
 
 
-_LOCATION_WORDS = {"city", "location"}
+def _autocomplete_words(profile: dict) -> set:
+    """Build the set of trigger words for autocomplete fields from profile.yml."""
+    words = set()
+    for alias_group in profile.get("autocomplete", []):
+        for alias in str(alias_group).split("|"):
+            words.update(_alias_words(alias))
+    return words
 
 
-def _fill_with_autocomplete(inp, value: str, page) -> None:
-    """Fill a text input; if it looks like a city/location autocomplete, type
-    character-by-character and pick the first suggestion with ArrowDown+Enter."""
+def _fill_with_autocomplete(inp, value: str, page, autocomplete_kw: set) -> None:
+    """Fill a text input; if its label matches an autocomplete field defined in
+    profile.yml, type character-by-character and pick the first suggestion."""
     inp_id   = inp.get_attribute("id") or ""
     label_el = page.query_selector(f"label[for='{inp_id}']") if inp_id else None
     label    = (label_el.inner_text() if label_el else inp.get_attribute("aria-label") or "").lower()
-    is_city  = bool(set(_alias_words(label)) & _LOCATION_WORDS)
+    is_autocomplete = bool(set(_alias_words(label)) & autocomplete_kw)
 
     inp.fill("")
-    if is_city:
+    if is_autocomplete:
         inp.type(value, delay=60)
         time.sleep(1.2)
         # accept first autocomplete suggestion if a dropdown appeared
@@ -201,6 +207,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
     """
     modal_ever_seen    = False
     prev_modal_text    = ""
+    autocomplete_kw    = _autocomplete_words(profile)
 
     for _page_num in range(max_pages):
         time.sleep(STEP_PAUSE_S)
@@ -346,7 +353,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
             elif answer:
                 fill_val = answer if len(answer) >= minlen else answer + " " + (profile.get("summary") or "")
                 fill_val = fill_val[:int(inp.get_attribute("maxlength") or len(fill_val))]
-                _fill_with_autocomplete(inp, fill_val, page)
+                _fill_with_autocomplete(inp, fill_val, page, autocomplete_kw)
 
         # ── Advance / submit ──────────────────────────────────────────────────
         submit_btn = modal.query_selector(
