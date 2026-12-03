@@ -163,7 +163,11 @@ SUCCESS_SEL = (
 )
 
 
-_CITY_WORDS = {"city", "location", "locale"}
+# Words derived from the city/location profile key — used for autocomplete detection.
+# Built once via _alias_words so detection uses the same word-level logic as keyword matching.
+_CITY_KEY    = "city or location | enter city | current city | city, state | current location | your city | your location | city name"
+_CITY_KW     = set(_alias_words(_CITY_KEY))
+
 
 def _fill_with_autocomplete(inp, value: str, page) -> None:
     """Fill a text input; if it looks like a city/location autocomplete, type
@@ -171,7 +175,7 @@ def _fill_with_autocomplete(inp, value: str, page) -> None:
     inp_id   = inp.get_attribute("id") or ""
     label_el = page.query_selector(f"label[for='{inp_id}']") if inp_id else None
     label    = (label_el.inner_text() if label_el else inp.get_attribute("aria-label") or "").lower()
-    is_city  = any(w in label for w in _CITY_WORDS)
+    is_city  = bool(set(_alias_words(label)) & _CITY_KW)
 
     inp.fill("")
     if is_city:
