@@ -261,8 +261,9 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
             answer = answer_text_input(q_text, profile)
             if answer is None:
                 if _is_required(inp, page):
-                    return "needs-review", f"unanswered required question: {q_text[:200]}"
-                # optional field — leave blank and continue
+                    inp.fill("NA")
+                    time.sleep(0.3)
+                # optional and unanswerable — leave blank
             elif answer:
                 inp.fill(answer)
                 time.sleep(0.3)
