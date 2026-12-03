@@ -289,8 +289,9 @@ def main():
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
+        remaining = len(pending) - len(to_apply)
         append_log(RUN_LOG, {"run": now, "type": "pending",
-                             "pending": applied + flagged, "flagged": flagged, "applied": applied})
+                             "pending": remaining, "flagged": flagged, "applied": applied})
 
 
 if __name__ == "__main__":
