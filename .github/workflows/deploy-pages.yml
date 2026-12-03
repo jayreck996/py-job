@@ -20,11 +20,6 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Inject secrets into dashboard
-        run: |
-          sed -i "s|__LOG_PAT_PLACEHOLDER__|${{ secrets.LOG_PAT }}|g" docs/index.html
-          sed -i "s|__XLS_PAT_PLACEHOLDER__|${{ secrets.XLS_PAT }}|g" docs/index.html
-
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
