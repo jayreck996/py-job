@@ -209,9 +209,11 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
             if err_msgs:
                 detail = "; ".join(err_msgs)
             else:
-                # dump a snippet of modal HTML to diagnose the unknown error element
-                html_snip = (modal.inner_html() or "")[:600].replace("\n", " ")
-                detail = f"validation error (no message found) | html: {html_snip}"
+                # dump visible page text to show which fields are on the stuck page
+                text_snip = " | ".join(
+                    t.strip() for t in (prev_modal_text or "").splitlines() if t.strip()
+                )[:600]
+                detail = f"silent validation block | page text: {text_snip}"
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 
