@@ -245,8 +245,8 @@ def main():
         append_log(RUN_LOG, {
             "run":     now,
             "type":    "applied",
-            "pending": sum(1 for r in all_rows if r.get("status") == "pending"),
-            "flagged": sum(1 for r in all_rows if r.get("status") == "needs-review"),
+            "pending": 0,
+            "flagged": 0,
             "applied": sum(1 for r in all_rows if r.get("status") == "applied"),
         })
 

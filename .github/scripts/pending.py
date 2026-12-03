@@ -290,12 +290,18 @@ def main():
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         all_rows = list(rows_by_id.values())
+        nr_count  = sum(1 for r in all_rows if r.get("status") == "needs-review")
+        app_count = sum(1 for r in all_rows if r.get("status") == "applied")
+        if RUN_MODE == "needs-review":
+            pending_count = 0
+        else:
+            pending_count = sum(1 for r in all_rows if r.get("status") == "pending")
         append_log(RUN_LOG, {
             "run":     now,
             "type":    RUN_MODE,
-            "pending": sum(1 for r in all_rows if r.get("status") == "pending"),
-            "flagged": sum(1 for r in all_rows if r.get("status") == "needs-review"),
-            "applied": sum(1 for r in all_rows if r.get("status") == "applied"),
+            "pending": pending_count,
+            "flagged": nr_count,
+            "applied": app_count,
         })
 
 
