@@ -38,7 +38,7 @@ PROFILE_FILE  = HERE / "profile.yml"
 
 NAV_TIMEOUT_MS  = 30_000
 STEP_PAUSE_S    = 1.5
-MAX_FORM_PAGES  = 12            # hard cap; Easy Apply forms can have up to ~8 steps
+MAX_FORM_PAGES  = 6             # forms needing more steps are likely too complex to auto-apply
 
 
 def result(status: str, notes: str = "") -> None:
