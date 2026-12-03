@@ -292,7 +292,7 @@ def main():
         all_rows = list(rows_by_id.values())
         append_log(RUN_LOG, {
             "run":     now,
-            "type":    "pending",
+            "type":    RUN_MODE,
             "pending": sum(1 for r in all_rows if r.get("status") == "pending"),
             "flagged": sum(1 for r in all_rows if r.get("status") == "needs-review"),
             "applied": sum(1 for r in all_rows if r.get("status") == "applied"),

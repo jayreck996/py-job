@@ -241,8 +241,14 @@ def main():
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append_log(RUN_LOG, {"run": now, "type": "applied",
-                             "pending": flagged, "flagged": "", "applied": confirmed})
+        all_rows = list(rows_by_id.values())
+        append_log(RUN_LOG, {
+            "run":     now,
+            "type":    "applied",
+            "pending": sum(1 for r in all_rows if r.get("status") == "pending"),
+            "flagged": sum(1 for r in all_rows if r.get("status") == "needs-review"),
+            "applied": sum(1 for r in all_rows if r.get("status") == "applied"),
+        })
 
 
 if __name__ == "__main__":
