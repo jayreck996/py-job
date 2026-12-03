@@ -230,12 +230,8 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
                     radio.click()
                     time.sleep(0.3)
                     continue
-            # required but unanswerable — pick first available radio as fallback
-            is_req = (
-                fieldset.get_attribute("aria-required") == "true"
-                or (legend and "*" in (legend.inner_text() or ""))
-            )
-            if is_req and radios:
+            # no keyword match and nothing checked — pick first radio to unblock the form
+            if radios:
                 radios[0].click()
                 time.sleep(0.3)
 
