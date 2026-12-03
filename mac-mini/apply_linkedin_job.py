@@ -58,18 +58,32 @@ def load_profile() -> dict:
         return {}
 
 
-def keyword_match(label: str, profile: dict) -> str | None:
-    """Return the configured answer whose keyword appears in label, or None.
+_STOP_WORDS = {
+    "a", "an", "the", "is", "are", "do", "does", "did", "have", "has",
+    "you", "your", "how", "many", "what", "which", "this", "that",
+    "of", "to", "in", "on", "at", "for", "with", "and", "or", "not",
+    "as", "be", "it", "us", "we", "he", "she", "they",
+}
 
-    Checks `prefill` first (contact/identity fields), then `screening_answers`
-    (employer Q&A). Keys support pipe-separated aliases:
-      "salary expectation | expected salary": "65000"
+
+def _alias_words(alias: str) -> list[str]:
+    """Split alias into meaningful words, excluding stop words and short tokens."""
+    return [w for w in alias.strip().lower().split() if w not in _STOP_WORDS and len(w) > 2]
+
+
+def keyword_match(label: str, profile: dict) -> str | None:
+    """Return the configured answer whose alias words all appear in label, or None.
+
+    Each alias is split into meaningful words (stop words removed); a match
+    fires when ALL words appear in the label — no exact phrase required.
+    Checks `prefill` first, then `screening_answers`.
     """
     label_lower = label.lower()
     for section in ("prefill", "screening_answers"):
         for keyword, answer in profile.get(section, {}).items():
             for alias in keyword.split("|"):
-                if alias.strip().lower() in label_lower:
+                words = _alias_words(alias)
+                if words and all(w in label_lower for w in words):
                     return str(answer)
     return None
 
@@ -120,6 +134,18 @@ def answer_text_input(label: str, profile: dict) -> str | None:
     if ans is not None:   # "" means "leave blank, don't block"
         return ans
     return claude_answer(label, profile)
+
+
+def _is_required(inp, page) -> bool:
+    """Return True if the input is marked required by LinkedIn."""
+    if inp.get_attribute("required") or inp.get_attribute("aria-required") == "true":
+        return True
+    inp_id = inp.get_attribute("id") or ""
+    if inp_id:
+        label_el = page.query_selector(f"label[for='{inp_id}']")
+        if label_el and "*" in (label_el.inner_text() or ""):
+            return True
+    return False
 
 
 MODAL_SEL = (
@@ -234,7 +260,9 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
                 continue
             answer = answer_text_input(q_text, profile)
             if answer is None:
-                return "needs-review", f"unanswered question: {q_text[:200]}"
+                if _is_required(inp, page):
+                    return "needs-review", f"unanswered required question: {q_text[:200]}"
+                # optional field — leave blank and continue
             elif answer:
                 inp.fill(answer)
                 time.sleep(0.3)
