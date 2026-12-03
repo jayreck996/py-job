@@ -366,7 +366,7 @@
 
 <script src="local-config.js" onerror=""></script>
 <script>
-  let jobs = [], filter = 'all', sortK = 'scraped_at', sortAsc = false;
+  let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
   const _runConfirmTimers = {};
@@ -439,7 +439,10 @@
         return j.status === filter;
       })
       .sort((a, b) => {
-        const av = (a[sortK]||'').toLowerCase(), bv = (b[sortK]||'').toLowerCase();
+        const val = j => sortK === 'updated_at'
+          ? (j.applied_at || j.scraped_at || '')
+          : (j[sortK] || '');
+        const av = val(a).toLowerCase(), bv = val(b).toLowerCase();
         return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
       });
     const tbl = document.getElementById('tbl');
