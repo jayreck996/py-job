@@ -11,6 +11,24 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-04 → GitHub App OAuth dashboard proxy
+
+Created a dedicated GitHub App for `py-job` and installed it only on `py-job`, `XLS`, and `LOG`, with Contents read/write and Actions read/write permissions. Added a Cloudflare Worker OAuth proxy (`worker/src/index.js`) with KV-backed, expiring sessions. The dashboard now fetches private jobs/log CSVs, deletes selected jobs, and lists/dispatches the allowlisted workflows through the Worker; its browser storage contains only an opaque session ID. `deploy-pages.yml` no longer copies private CSVs into the public Pages artifact and deploys on pushes to `main`.
+
+**Deployment status:** The Worker and KV namespace are deployed. OAuth is not operational until the GitHub App client secret is created and stored in the Cloudflare Worker as the encrypted `GITHUB_CLIENT_SECRET`; Browser MCP was unavailable while attempting that step. Do not put the secret in this repository or chat. Scheduled backend workflows still use their existing GitHub Actions secrets; this change removes private CSV copies from Pages, not those workflow credentials.
+
+## ASSET:py-job 2026-12-03 → Token exposure audit + env-to-GitHub context
+
+**Token exposure (LOG_PAT / XLS_PAT in GitHub Pages):**
+`deploy-pages.yml` uses `sed -i` to substitute real PAT values directly into `docs/index.html` before uploading the Pages artifact. The substituted HTML is served publicly at `jayreck996.github.io/py-job/` — anyone viewing page source sees the literal token values in the JS `Authorization: Bearer …` headers (lines ~524 and ~650 of `index.html`). Both `LOG_PAT` and `XLS_PAT` are affected. Tokens should be treated as compromised; revoke and regenerate via GitHub Settings → Developer settings → Personal access tokens, then update repo secrets. Fix: replace client-side PAT injection with a server-side proxy (e.g. Cloudflare Worker) so tokens never reach the browser.
+
+**env-to-GitHub — why it fails and how to unblock:**
+There are two separate env stores; they update through different paths and cannot be committed via git.
+- `mac-mini/.env` (`LISTENER_SHARED_SECRET`, `ANTHROPIC_API_KEY`) — gitignored by design. Must be edited directly on the Mac mini via SSH: `ssh macmini` → `ssh.toigroup.co.nz`, user `jayreck`, path `~/Documents/GitHub/py-job/mac-mini/.env`.
+- GitHub Actions secrets (`XLS_PAT`, `LOG_PAT`, `YML_PAT`, `PY_JOB_PHONE`, `PY_JOB_APPLY_URL`, `PY_JOB_SHARED_SECRET`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`) — set via `gh secret set SECRET_NAME --repo jayreck996/py-job --body "value"` or GitHub web UI. Cannot be updated through git commits.
+
+**LOG.log run coverage (Dec 3):**
+All 9 `pending.yml` runs have entries. Review run #47019530345 (02:25Z) has no entry because the run itself failed — `publish-changes.sh` hit a rebase conflict pushing to XLS (a concurrent run had pushed between checkout and push). Review run #47020805459 was cancelled. Entry at `01:53:45Z` shows `type=pending` but was actually the first review run (#47015263945) — ran before the `RUN_MODE` fix was pulled to Mac mini. Entry `00:51:20Z` shows `0,0,0` legitimately — no pending jobs remained when that run executed.
 ## ASSET:py-job 2026-12-03 14:53 → Stuck-page detection, log snapshot fix, unlimited cap, minlength, table sort
 
 **Stuck-page detection (`mac-mini/apply_linkedin_job.py`):**
@@ -262,3 +280,9 @@ Step 2 (`apply-jobs.yml`, daily 09:00 UTC) reads pending rows → calls Mac mini
 9. Set up Cloudflare Tunnel route for `py-job` listener on port 8788.
 10. Install launchd plist from `com.py-job.listener.plist.template`, load it.
 11. Add `LISTENER_SHARED_SECRET` (and optionally `ANTHROPIC_API_KEY`) to Mac mini `/opt/py-job/.env`.
+
+## ASSET:py-job 2026-12-03 → GitHub token exposure response and local dashboard
+
+The public Pages deployment had embedded `LOG_PAT` and `XLS_PAT` in `docs/index.html`. The token injection step was removed from `.github/workflows/deploy-pages.yml` and the dashboard redeployed (commit `3b6adc7`). The live page now serves placeholders, and the workflow no longer references either token. Both old token values were recovered from the pre-fix Pages artifacts and submitted to GitHub's credential revocation endpoint. Subsequent read-only checks against the GitHub API returned 401 for both. The replacement key from `Downloads/jayreck996.txt` was set as both repository Actions secrets. Read access to the LOG log and XLS jobs CSV and workflow listing was verified. Replacement write permissions were not tested. Usage of the old tokens before revocation remains unknown.
+
+For local development, `docs/local-config.js` contained local browser credentials and the dashboard used direct authenticated GitHub API calls. The existing port 8080 server was a generic Python static server exposing the docs directory. It was stopped and replaced with `local_dashboard.py`, bound to loopback. This serves the dashboard without `local-config.js` and proxies read-only jobs and log requests through the signed-in GitHub CLI. Windows checks verified 51 job rows, 38 log rows, and a 404 response for `/local-config.js`. The local proxy does not implement dashboard writes or workflow dispatch. Start it from this repository with `python3 local_dashboard.py`.

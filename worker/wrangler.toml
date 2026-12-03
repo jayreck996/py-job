@@ -1,0 +1,12 @@
+name = "py-job"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "a25a074a40754d09947571dac2b00d1f"
+
+[vars]
+GITHUB_CLIENT_ID = "Iv23lixlcuK70Zpexjpt"
+PAGES_ORIGIN = "https://jayreck996.github.io"
+PAGES_RETURN_URL = "https://jayreck996.github.io/py-job/"

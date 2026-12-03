@@ -211,20 +211,13 @@
     }
     .gate-box h2 { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
     .gate-box p  { font-size: 13px; color: var(--c-muted); margin-bottom: 16px; }
-    .gate-box .gate-label { font-size: 11px; color: var(--c-muted); text-align: left; margin-bottom: 4px; }
-    .gate-box input {
-      width: 100%;
-      background: var(--c-bg);
-      border: 1px solid var(--c-border);
-      border-radius: 6px;
-      color: var(--c-text);
-      font-size: 14px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      outline: none;
+    .gate-login {
+      display: block; width: 100%; background: var(--c-btn-green); border: none;
+      border-radius: 6px; color: #fff; font-size: 14px; font-weight: 600;
+      padding: 10px; text-decoration: none;
     }
-    .gate-box input:focus { border-color: var(--c-accent); }
-    .gate-box input.err   { border-color: var(--c-red); }
+    .gate-login:hover { background: var(--c-btn-green-h); }
+    .auth-action { border: 1px solid var(--c-border); border-radius: 20px; background: var(--c-surface); color: var(--c-muted); cursor: pointer; padding: 7px 12px; font-size: 12px; }
     .gate-box button {
       width: 100%;
       background: var(--c-btn-green);
@@ -236,9 +229,7 @@
       padding: 10px;
       cursor: pointer;
     }
-    .gate-box button:hover { background: var(--c-btn-green-h); }
     .gate-err { font-size: 12px; color: var(--c-red); margin-top: 8px; min-height: 16px; }
-    #delete-btn, #scrape-btn, #pending-btn, #applied-btn, #review-btn { display: none !important; }
   </style>
 </head>
 <body>
@@ -246,10 +237,8 @@
 <div id="gate">
   <div class="gate-box">
     <h2>py-job dashboard</h2>
-    <p>Enter your email to continue</p>
-    <div class="gate-label">Email</div>
-    <input id="gate-input" type="email" placeholder="you@example.com" autocomplete="email">
-    <button onclick="checkGate()">Continue</button>
+    <p id="gate-message">Sign in with GitHub to access private jobs and run logs.</p>
+    <a class="gate-login" href="https://py-job.jayreck996.workers.dev/auth/login">Sign in with GitHub</a>
     <div class="gate-err" id="gate-err"></div>
   </div>
 </div>
@@ -260,6 +249,7 @@
   </svg>
   <h1>py-job / LinkedIn Applications</h1>
   <span class="sub" id="updated"></span>
+  <button class="auth-action" id="auth-action" style="display:none" onclick="signOut()">Sign out</button>
   <button class="btn-theme" onclick="toggleTheme()" title="Toggle light/dark">
     <!-- sun: visible in dark mode → click to go light -->
     <svg class="icon-sun" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
@@ -365,8 +355,10 @@
   </div>
 </div>
 
-<script src="local-config.js" onerror=""></script>
 <script>
+  const API_URL = 'https://py-job.jayreck996.workers.dev';
+  const SESSION_KEY = 'py-job-session';
+  let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
@@ -382,6 +374,22 @@
   };
   const CARD_CLS = { all:'s-all', pending:'s-pending', 'needs-review':'s-review', applied:'s-applied' };
   const CARD_LBL = { all:'Total', pending:'Pending', 'needs-review':'Flagged', applied:'Applied' };
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    })[ch]);
+  }
+
+  async function api(path, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (sessionId) headers.Authorization = `Bearer ${sessionId}`;
+    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const response = await fetch(`${API_URL}${path}`, { ...options, headers, cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+    return data;
+  }
 
   function splitLine(line) {
     const out = []; let cur = '', q = false, i = 0;
@@ -415,6 +423,13 @@
     if (!s) return '—';
     const d = new Date(s);
     return isNaN(d) ? s : d.toLocaleDateString('en-NZ', { day:'numeric', month:'short', year:'2-digit' });
+  }
+
+  function safeJobUrl(value) {
+    try {
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) ? escapeHtml(url.href) : '';
+    } catch { return ''; }
   }
 
   function renderStats() {
@@ -452,15 +467,17 @@
     tbl.style.display=''; msg.style.display='none';
     document.getElementById('tbody').innerHTML = rows.map(j => {
       const [bcls, blbl] = BADGE[j.status] ?? ['b-pending', j.status];
+      const href = safeJobUrl(j.url);
+      const title = escapeHtml(j.title);
       return `<tr>
-        <td class="chk-col"><input type="checkbox" class="row-chk" data-id="${j.job_id}" onchange="onRowCheck(this)"></td>
-        <td><span class="badge ${bcls}">${blbl}</span></td>
-        <td class="job-title"><a href="${j.url}" target="_blank" rel="noopener" title="${j.title}">${j.title}</a></td>
-        <td title="${j.company}">${j.company}</td>
-        <td class="muted col-loc" title="${j.location||''}">${j.location||'—'}</td>
-        <td class="muted">${fmtDateTime(j.scraped_at)}</td>
-        <td class="muted">${fmtDate(j.applied_at)}</td>
-        <td class="notes" title="${j.notes||''}">${j.notes||''}</td>
+        <td class="chk-col"><input type="checkbox" class="row-chk" data-id="${escapeHtml(j.job_id)}" onchange="onRowCheck(this)"></td>
+        <td><span class="badge ${bcls}">${escapeHtml(blbl)}</span></td>
+        <td class="job-title">${href ? `<a href="${href}" target="_blank" rel="noopener noreferrer" title="${title}">${title}</a>` : title}</td>
+        <td title="${escapeHtml(j.company)}">${escapeHtml(j.company)}</td>
+        <td class="muted col-loc" title="${escapeHtml(j.location||'')}">${escapeHtml(j.location||'—')}</td>
+        <td class="muted">${escapeHtml(fmtDateTime(j.scraped_at))}</td>
+        <td class="muted">${escapeHtml(fmtDate(j.applied_at))}</td>
+        <td class="notes" title="${escapeHtml(j.notes||'')}">${escapeHtml(j.notes||'')}</td>
       </tr>`;
     }).join('');
     document.querySelectorAll('.row-chk').forEach(c => { if (selectedIds.has(c.dataset.id)) c.checked = true; });
@@ -509,46 +526,21 @@
     }
     clearTimeout(_deleteConfirmTimer); _deleteConfirmTimer = null;
 
-    const toDelete = new Set(selectedIds);
-
-    // Update UI immediately
-    jobs = jobs.filter(j => !toDelete.has(j.job_id));
+    const toDelete = [...selectedIds];
+    const previous = jobs;
+    jobs = jobs.filter(j => !selectedIds.has(j.job_id));
     selectedIds.clear();
     renderStats(); renderTable(); _updateDeleteBtn();
-
-    // Show syncing indicator
     btn.style.display = ''; btn.disabled = true; btn.classList.add('spinning');
     document.getElementById('delete-label').textContent = 'Syncing…';
-
-    // Push to GitHub in the background — fetch latest content each attempt so
-    // we apply the deletion on top of any concurrent workflow changes (rebase-style)
-    const hdrs = { 'Authorization': `Bearer ${XLS_PAT}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' };
-    const fields = ['job_id','title','company','location','url','status','scraped_at','applied_at','notes'];
-    function _buildCSV(rows) {
-      return [fields.join(','), ...rows.map(j =>
-        fields.map(f => { const v = (j[f]||'').replace(/"/g,'""'); return (v.includes(',')||v.includes('"')||v.includes('\n')) ? `"${v}"` : v; }).join(',')
-      )].join('\n') + '\n';
-    }
-    function _pushDelete(attempt) {
-      if (attempt > 4) { _showDeleteDone('error'); return; }
-      fetch(XLS_CSV, { headers: hdrs })
-        .then(r => r.json())
-        .then(meta => {
-          const latest = parseCSV(atob(meta.content.replace(/\n/g, '')));
-          const remaining = latest.filter(j => !toDelete.has(j.job_id));
-          const encoded = btoa(unescape(encodeURIComponent(_buildCSV(remaining))));
-          return fetch(XLS_CSV, { method: 'PUT', headers: hdrs, body: JSON.stringify({
-            message: `chore(jobs): delete ${toDelete.size} job(s)`, content: encoded, sha: meta.sha
-          }) });
-        })
-        .then(r => {
-          if (r.status === 409) { setTimeout(() => _pushDelete(attempt + 1), (attempt + 1) * 2000); }
-          else if (!r.ok) { console.error('Delete push failed: GitHub API', r.status); _showDeleteDone('error'); }
-          else _showDeleteDone('ok');
-        })
-        .catch(e => { console.error('Delete push failed:', e); _showDeleteDone('error'); });
-    }
-    _pushDelete(0);
+    api('/api/jobs/delete', { method: 'POST', body: JSON.stringify({ job_ids: toDelete }) })
+      .then(() => _showDeleteDone('ok'))
+      .catch(error => {
+        console.error('Delete failed:', error);
+        jobs = previous;
+        renderStats(); renderTable();
+        _showDeleteDone('error');
+      });
   }
 
   function _showDeleteDone(state) {
@@ -596,7 +588,7 @@
       const n = parseInt(val) || 0;
       const f = parseInt(r.found) || 0;
       return `<tr>
-        <td class="muted">${fmtDateTime(r.run || r.run_at)}</td>
+        <td class="muted">${escapeHtml(fmtDateTime(r.run || r.run_at))}</td>
         <td>${logNum(val, n > 0 ? 'pos' : 'zero')}</td>
         <td>${logNum(f || null, f > 0 ? 'pos' : 'zero')}</td>
       </tr>`;
@@ -617,7 +609,7 @@
       const f = parseInt(r.flagged) || 0;
       const a = parseInt(r.applied ?? r.confirmed) || 0;
       return `<tr>
-        <td class="muted">${fmtDateTime(r.run || r.run_at)}</td>
+        <td class="muted">${escapeHtml(fmtDateTime(r.run || r.run_at))}</td>
         <td>${badge}</td>
         <td>${logNum(p, p > 0 ? 'pos' : 'zero')}</td>
         <td>${logNum(f, f > 0 ? 'warn' : 'zero')}</td>
@@ -642,8 +634,8 @@
     document.getElementById('log-row').style.display = '';
     renderScrapeLog([]);
     renderWriteLog([]);
-    fetch('log.csv?t=' + Date.now())
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+    api('/api/logs')
+      .then(data => data.text)
       .then(text => {
         const all  = parseCSV(text);
         _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
@@ -657,16 +649,15 @@
       })
       .catch(err => {
         console.error('loadLogs failed:', err);
-        const msg = `<tr><td colspan="3" class="log-no-pat">Log error: ${err.message}</td></tr>`;
+        const msg = `<tr><td colspan="3" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
         document.getElementById('scrape-log-body').innerHTML = msg;
         document.getElementById('write-log-body').innerHTML  =
-          `<tr><td colspan="5" class="log-no-pat">Log error: ${err.message}</td></tr>`;
+          `<tr><td colspan="5" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
       });
   }
 
   function fetchJobsCSV() {
-    return fetch('jobs.csv?t=' + Date.now())
-      .then(r => r.ok ? r.text() : Promise.reject(r.status));
+    return api('/api/jobs').then(data => data.text);
   }
 
   function loadData() {
@@ -723,12 +714,10 @@
     if (attempt > 36) { _setBtnState(btnId, 'reset', label); return; } // 6 min timeout
     const delay = attempt === 0 ? 8000 : 10000;
     setTimeout(() => {
-      const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
-      const url = runId
-        ? `https://api.github.com/repos/jayreck996/py-job/actions/runs/${runId}`
-        : `https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`;
-      fetch(url, { headers })
-        .then(r => r.ok ? r.json() : null)
+      const path = runId
+        ? `/api/workflow-run?run_id=${encodeURIComponent(runId)}`
+        : `/api/workflows?workflow=${encodeURIComponent(workflow)}`;
+      api(path)
         .then(data => {
           const run = runId ? data : data?.workflow_runs?.[0];
           if (!run || run.status !== 'completed') {
@@ -748,16 +737,13 @@
   }
 
   function _syncButtonStates() {
-    if (!LOG_PAT) return;
-    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
     [
       { workflow: 'scrape.yml',  btnId: 'scrape-btn',  label: 'Scrape' },
       { workflow: 'pending.yml', btnId: 'pending-btn', label: 'Apply pending' },
       { workflow: 'applied.yml', btnId: 'applied-btn', label: 'Applied' },
       { workflow: 'review.yml',  btnId: 'review-btn',  label: 'Retry review' },
     ].forEach(({ workflow, btnId, label }) => {
-      fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`, { headers })
-        .then(r => r.ok ? r.json() : null)
+      api(`/api/workflows?workflow=${encodeURIComponent(workflow)}`)
         .then(data => {
           const run = data?.workflow_runs?.[0];
           if (run && (run.status === 'in_progress' || run.status === 'queued')) {
@@ -770,9 +756,7 @@
   }
 
   function _isWorkflowActive(workflow) {
-    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
-    return fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`, { headers })
-      .then(r => r.ok ? r.json() : null)
+    return api(`/api/workflows?workflow=${encodeURIComponent(workflow)}`)
       .then(d => {
         const run = d?.workflow_runs?.[0];
         return (run && (run.status === 'in_progress' || run.status === 'queued')) ? run.id : null;
@@ -782,10 +766,8 @@
 
   function _discoverRunId(workflow, sinceMs, attempt) {
     if (attempt > 6) return Promise.resolve(null);
-    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
     return new Promise(resolve => setTimeout(resolve, attempt === 0 ? 5000 : 3000))
-      .then(() => fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=5`, { headers }))
-      .then(r => r.ok ? r.json() : null)
+      .then(() => api(`/api/workflows?workflow=${encodeURIComponent(workflow)}`))
       .then(d => {
         const run = d?.workflow_runs?.find(r => new Date(r.created_at).getTime() >= sinceMs);
         return run ? run.id : _discoverRunId(workflow, sinceMs, attempt + 1);
@@ -794,7 +776,7 @@
   }
 
   function triggerWorkflow(workflow, btnId, label) {
-    if (!LOG_PAT) return;
+    if (!sessionId) return;
     const btn = document.getElementById(btnId);
     if (!btn.classList.contains('confirm')) {
       btn.classList.add('confirm');
@@ -815,23 +797,15 @@
           return;
         }
         const dispatchedAt = Date.now();
-        return fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${LOG_PAT}`,
-            'Accept': 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ ref: 'main' }),
-        }).then(r => {
-          if (r.status === 204) {
-            _setBtnState(btnId, 'running', label);
-            _discoverRunId(workflow, dispatchedAt, 0)
-              .then(id => _pollRun(workflow, btnId, label, 0, id));
-          } else {
-            _setBtnState(btnId, 'failed', label);
-            setTimeout(() => _setBtnState(btnId, 'reset', label), 4000);
-          }
+        return api('/api/workflows/dispatch', {
+          method: 'POST', body: JSON.stringify({ workflow })
+        }).then(() => {
+          _setBtnState(btnId, 'running', label);
+          _discoverRunId(workflow, dispatchedAt, 0)
+            .then(id => _pollRun(workflow, btnId, label, 0, id));
+        }).catch(() => {
+          _setBtnState(btnId, 'failed', label);
+          setTimeout(() => _setBtnState(btnId, 'reset', label), 4000);
         });
       })
       .catch(() => _setBtnState(btnId, 'reset', label));
@@ -853,33 +827,48 @@
 
   applyTheme(localStorage.getItem(THEME_KEY) || 'light');
 
-  // ── Gate ─────────────────────────────────────────────────────────────────
-  const GATE_KEY = 'pyjob_auth';
-  const LOG_PAT = '';
-  const XLS_PAT = '';
-  const XLS_CSV = '';
-
+  // ── GitHub sign-in ────────────────────────────────────────────────────────
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
+    document.getElementById('auth-action').style.display = '';
     loadData();
+    _syncButtonStates();
   }
 
-  function checkGate() {
-    const val = document.getElementById('gate-input').value.trim().toLowerCase();
-    if (val === 'md.repo.jay@gmail.com') {
-      localStorage.setItem(GATE_KEY, val);
+  async function signOut() {
+    try { await api('/auth/logout', { method: 'POST' }); } catch {}
+    sessionStorage.removeItem(SESSION_KEY);
+    location.reload();
+  }
+
+  async function startApp() {
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const callbackSession = fragment.get('gh_session');
+    if (callbackSession && /^[a-f0-9]{64}$/i.test(callbackSession)) {
+      sessionId = callbackSession;
+      sessionStorage.setItem(SESSION_KEY, sessionId);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    if (!sessionId) {
+      if (new URLSearchParams(location.search).has('auth')) {
+        document.getElementById('gate-message').textContent = 'GitHub sign-in was not completed.';
+      }
+      return;
+    }
+    try {
+      const state = await api('/api/session');
+      if (!state.authenticated) throw new Error('Session expired.');
       openDashboard();
-    } else {
-      const inp = document.getElementById('gate-input');
-      inp.classList.add('err');
-      document.getElementById('gate-err').textContent = 'Email not recognised.';
-      inp.addEventListener('input', () => { inp.classList.remove('err'); document.getElementById('gate-err').textContent = ''; }, { once: true });
+    } catch (error) {
+      sessionId = '';
+      sessionStorage.removeItem(SESSION_KEY);
+      document.getElementById('gate-message').textContent = error.message || 'Sign in with GitHub to continue.';
     }
   }
 
-  document.getElementById('gate-input').addEventListener('keydown', e => { if (e.key === 'Enter') checkGate(); });
-
-  if (localStorage.getItem(GATE_KEY) === 'md.repo.jay@gmail.com') openDashboard();
+  startApp().catch(error => {
+    document.getElementById('gate-message').textContent = `Could not start dashboard: ${error.message}`;
+  });
 </script>
 </body>
 </html>

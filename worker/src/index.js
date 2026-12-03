@@ -1,0 +1,291 @@
+const FILES = {
+  jobs: { repo: "XLS", path: "PY-JOB/LINKEDIN/jobs.csv" },
+  logs: { repo: "LOG", path: "PY-JOB/LINKEDIN/LOG.log" },
+};
+const WORKFLOWS = new Set(["scrape.yml", "pending.yml", "applied.yml", "review.yml"]);
+const SESSION_TTL = 60 * 60 * 8;
+
+function cors(request, env) {
+  const origin = request.headers.get("Origin");
+  const headers = new Headers({
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  });
+  if (origin === env.PAGES_ORIGIN) headers.set("Access-Control-Allow-Origin", origin);
+  return headers;
+}
+
+function json(request, env, data, status = 200) {
+  const headers = cors(request, env);
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  headers.set("Cache-Control", "no-store");
+  return new Response(JSON.stringify(data), { status, headers });
+}
+
+function sessionId(request) {
+  const value = request.headers.get("Authorization") || "";
+  return value.match(/^Bearer ([a-f0-9]{64})$/i)?.[1] || "";
+}
+
+async function refreshSession(session, env) {
+  if (!session.refreshToken) return null;
+  const response = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { "Accept": "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET,
+      grant_type: "refresh_token",
+      refresh_token: session.refreshToken,
+    }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.access_token) return null;
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || session.refreshToken,
+    expiresAt: Date.now() + Number(data.expires_in || 0) * 1000,
+  };
+}
+
+async function getSession(request, env) {
+  const id = sessionId(request);
+  if (!id) return null;
+  const key = `session:${id}`;
+  const session = await env.SESSIONS.get(key, "json");
+  if (!session) return null;
+  if (session.expiresAt && session.expiresAt < Date.now() + 60_000) {
+    const refreshed = await refreshSession(session, env);
+    if (!refreshed) {
+      await env.SESSIONS.delete(key);
+      return null;
+    }
+    await env.SESSIONS.put(key, JSON.stringify(refreshed), { expirationTtl: SESSION_TTL });
+    return refreshed;
+  }
+  return session;
+}
+
+function decodeBase64(value) {
+  const binary = atob(value.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(binary, ch => ch.charCodeAt(0)));
+}
+
+function encodeBase64(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], value = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { value += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else value += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(value); value = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(value); value = "";
+      if (row.some(cell => cell !== "")) rows.push(row);
+      row = [];
+    } else value += ch;
+  }
+  if (value !== "" || row.length) { row.push(value); rows.push(row); }
+  return rows;
+}
+
+function serializeCSV(rows) {
+  const quote = value => `"${String(value ?? "").replace(/"/g, '""')}"`;
+  return rows.map(row => row.map(quote).join(",")).join("\n") + "\n";
+}
+
+async function githubRequest(token, path, options = {}) {
+  return fetch(`https://api.github.com${path}`, {
+    ...options,
+    headers: {
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": "py-job-dashboard",
+      ...(options.headers || {}),
+    },
+  });
+}
+
+async function readFile(token, name) {
+  const file = FILES[name];
+  if (!file) throw new Error("Unknown dashboard data source.");
+  const response = await githubRequest(token, `/repos/jayreck996/${file.repo}/contents/${file.path}`);
+  if (!response.ok) throw new Error(`GitHub read failed (${response.status}).`);
+  return response.json();
+}
+
+async function getCsv(request, env, name) {
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub to load private dashboard data." }, 401);
+  try {
+    const file = await readFile(session.accessToken, name);
+    return json(request, env, { text: decodeBase64(file.content), sha: file.sha });
+  } catch (error) {
+    return json(request, env, { error: error.message }, 502);
+  }
+}
+
+async function deleteJobs(request, env) {
+  if (request.headers.get("Origin") !== env.PAGES_ORIGIN) return json(request, env, { error: "Origin denied." }, 403);
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  let body;
+  try { body = await request.json(); }
+  catch { return json(request, env, { error: "Invalid JSON." }, 400); }
+  const ids = [...new Set(Array.isArray(body.job_ids) ? body.job_ids.map(String) : [])];
+  if (!ids.length || ids.length > 500 || ids.some(id => id.length > 200)) {
+    return json(request, env, { error: "Choose between 1 and 500 valid job IDs." }, 400);
+  }
+  const wanted = new Set(ids);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const file = await readFile(session.accessToken, "jobs");
+      const rows = parseCSV(decodeBase64(file.content));
+      const headers = rows[0] || [];
+      const idIndex = headers.indexOf("job_id");
+      if (idIndex < 0) return json(request, env, { error: "The jobs CSV has no job_id column." }, 422);
+      const remaining = [rows[0], ...rows.slice(1).filter(row => !wanted.has(row[idIndex]))];
+      if (remaining.length === rows.length) return json(request, env, { error: "No matching jobs were found." }, 404);
+      const response = await githubRequest(session.accessToken, `/repos/jayreck996/XLS/contents/${FILES.jobs.path}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `chore(jobs): delete selected job(s)`,
+          content: encodeBase64(serializeCSV(remaining)),
+          sha: file.sha,
+        }),
+      });
+      if (response.status === 409 || response.status === 422) continue;
+      if (!response.ok) return json(request, env, { error: `GitHub write failed (${response.status}).` }, 502);
+      return json(request, env, { ok: true, deleted: rows.length - remaining.length });
+    } catch (error) {
+      return json(request, env, { error: error.message }, 502);
+    }
+  }
+  return json(request, env, { error: "The jobs CSV kept changing; refresh and retry." }, 409);
+}
+
+function validWorkflow(value) {
+  const workflow = String(value || "");
+  return WORKFLOWS.has(workflow) ? workflow : "";
+}
+
+async function workflowRuns(request, env, url) {
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  const workflow = validWorkflow(url.searchParams.get("workflow"));
+  if (!workflow) return json(request, env, { error: "Unknown workflow." }, 400);
+  const response = await githubRequest(session.accessToken,
+    `/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=5`);
+  if (!response.ok) return json(request, env, { error: `GitHub workflow read failed (${response.status}).` }, 502);
+  return json(request, env, await response.json());
+}
+
+async function workflowRun(request, env, url) {
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  const id = url.searchParams.get("run_id") || "";
+  if (!/^\d{1,20}$/.test(id)) return json(request, env, { error: "Invalid workflow run ID." }, 400);
+  const response = await githubRequest(session.accessToken, `/repos/jayreck996/py-job/actions/runs/${id}`);
+  if (!response.ok) return json(request, env, { error: `GitHub workflow read failed (${response.status}).` }, 502);
+  return json(request, env, await response.json());
+}
+
+async function dispatchWorkflow(request, env) {
+  if (request.headers.get("Origin") !== env.PAGES_ORIGIN) return json(request, env, { error: "Origin denied." }, 403);
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  let body;
+  try { body = await request.json(); }
+  catch { return json(request, env, { error: "Invalid JSON." }, 400); }
+  const workflow = validWorkflow(body.workflow);
+  if (!workflow) return json(request, env, { error: "Unknown workflow." }, 400);
+  const response = await githubRequest(session.accessToken,
+    `/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "main" }),
+    });
+  if (response.status !== 204) return json(request, env, { error: `GitHub dispatch failed (${response.status}).` }, 502);
+  return json(request, env, { ok: true });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request, env) });
+    const origin = request.headers.get("Origin");
+    if (origin && origin !== env.PAGES_ORIGIN) return json(request, env, { error: "Origin denied." }, 403);
+
+    if (url.pathname === "/auth/login" && request.method === "GET") {
+      const stateBytes = crypto.getRandomValues(new Uint8Array(32));
+      const state = [...stateBytes].map(value => value.toString(16).padStart(2, "0")).join("");
+      await env.SESSIONS.put(`state:${state}`, "py-job", { expirationTtl: 600 });
+      const authorize = new URL("https://github.com/login/oauth/authorize");
+      authorize.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
+      authorize.searchParams.set("redirect_uri", `${url.origin}/auth/callback`);
+      authorize.searchParams.set("state", state);
+      return Response.redirect(authorize.toString(), 302);
+    }
+    if (url.pathname === "/auth/callback" && request.method === "GET") {
+      const state = url.searchParams.get("state") || "";
+      const validState = state && await env.SESSIONS.get(`state:${state}`);
+      if (validState !== "py-job" || url.searchParams.has("error")) {
+        return Response.redirect(`${env.PAGES_RETURN_URL}?auth=failed`, 302);
+      }
+      await env.SESSIONS.delete(`state:${state}`);
+      const response = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: env.GITHUB_CLIENT_ID,
+          client_secret: env.GITHUB_CLIENT_SECRET,
+          code: url.searchParams.get("code"),
+          redirect_uri: `${url.origin}/auth/callback`,
+        }),
+      });
+      const token = await response.json();
+      if (!response.ok || !token.access_token) return Response.redirect(`${env.PAGES_RETURN_URL}?auth=failed`, 302);
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const id = [...bytes].map(value => value.toString(16).padStart(2, "0")).join("");
+      await env.SESSIONS.put(`session:${id}`, JSON.stringify({
+        accessToken: token.access_token,
+        refreshToken: token.refresh_token || "",
+        expiresAt: token.expires_in ? Date.now() + Number(token.expires_in) * 1000 : 0,
+      }), { expirationTtl: SESSION_TTL });
+      return Response.redirect(`${env.PAGES_RETURN_URL}#gh_session=${id}`, 302);
+    }
+    if (url.pathname === "/api/session" && request.method === "GET") {
+      const session = await getSession(request, env);
+      return json(request, env, { authenticated: !!session });
+    }
+    if (url.pathname === "/auth/logout" && request.method === "POST") {
+      const id = sessionId(request);
+      if (id) await env.SESSIONS.delete(`session:${id}`);
+      return json(request, env, { ok: true });
+    }
+    if (url.pathname === "/api/jobs" && request.method === "GET") return getCsv(request, env, "jobs");
+    if (url.pathname === "/api/logs" && request.method === "GET") return getCsv(request, env, "logs");
+    if (url.pathname === "/api/jobs/delete" && request.method === "POST") return deleteJobs(request, env);
+    if (url.pathname === "/api/workflows" && request.method === "GET") return workflowRuns(request, env, url);
+    if (url.pathname === "/api/workflow-run" && request.method === "GET") return workflowRun(request, env, url);
+    if (url.pathname === "/api/workflows/dispatch" && request.method === "POST") return dispatchWorkflow(request, env);
+    return json(request, env, { error: "Not found." }, 404);
+  },
+};
