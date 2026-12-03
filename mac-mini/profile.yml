@@ -38,8 +38,10 @@ prefill:
   # Referral
   "how did you hear | how did you find | how did you learn about": "LinkedIn"
 
+  # Location — required on Contact Information page; must always be filled
+  "city or location | enter city | current city | city, state | current location | your city | your location | city name": "Auckland"
+
   # Optional fields — explicitly blank so the bot skips without blocking
-  "city or location | enter city":  ""   # autocomplete field; leave blank to avoid dropdown hang
   "photo":            ""
   "further comments": ""
   "additional information | anything else": ""

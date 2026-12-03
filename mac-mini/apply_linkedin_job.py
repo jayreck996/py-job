@@ -163,6 +163,35 @@ SUCCESS_SEL = (
 )
 
 
+_CITY_WORDS = {"city", "location", "locale"}
+
+def _fill_with_autocomplete(inp, value: str, page) -> None:
+    """Fill a text input; if it looks like a city/location autocomplete, type
+    character-by-character and pick the first suggestion with ArrowDown+Enter."""
+    inp_id   = inp.get_attribute("id") or ""
+    label_el = page.query_selector(f"label[for='{inp_id}']") if inp_id else None
+    label    = (label_el.inner_text() if label_el else inp.get_attribute("aria-label") or "").lower()
+    is_city  = any(w in label for w in _CITY_WORDS)
+
+    inp.fill("")
+    if is_city:
+        inp.type(value, delay=60)
+        time.sleep(1.2)
+        # accept first autocomplete suggestion if a dropdown appeared
+        suggestion = page.query_selector(
+            "[role='option'], [role='listbox'] li, .basic-typeahead__selectable"
+        )
+        if suggestion:
+            suggestion.click()
+        else:
+            page.keyboard.press("ArrowDown")
+            time.sleep(0.3)
+            page.keyboard.press("Enter")
+    else:
+        inp.fill(value)
+    time.sleep(0.3)
+
+
 def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[str, str]:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
@@ -315,8 +344,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
                 # optional and unanswerable — leave blank
             elif answer:
                 fill_val = answer if len(answer) >= minlen else answer + " " + (profile.get("summary") or "")
-                inp.fill(fill_val[:int(inp.get_attribute("maxlength") or len(fill_val))])
-                time.sleep(0.3)
+                fill_val = fill_val[:int(inp.get_attribute("maxlength") or len(fill_val))]
+                _fill_with_autocomplete(inp, fill_val, page)
 
         # ── Advance / submit ──────────────────────────────────────────────────
         submit_btn = modal.query_selector(
