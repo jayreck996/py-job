@@ -238,6 +238,7 @@
     }
     .gate-box button:hover { background: var(--c-btn-green-h); }
     .gate-err { font-size: 12px; color: var(--c-red); margin-top: 8px; min-height: 16px; }
+    #delete-btn, #scrape-btn, #pending-btn, #applied-btn, #review-btn { display: none !important; }
   </style>
 </head>
 <body>
@@ -638,24 +639,12 @@
   }
 
   function loadLogs() {
-    if (!LOG_PAT) {
-      document.getElementById('log-row').style.display = '';
-      renderScrapeLog([]);
-      renderWriteLog([]);
-      return;
-    }
     document.getElementById('log-row').style.display = '';
     renderScrapeLog([]);
     renderWriteLog([]);
-    const headers = { 'Authorization': `Bearer ${LOG_PAT}`, 'Accept': 'application/vnd.github+json' };
-    fetch('https://api.github.com/repos/jayreck996/LOG/contents/PY-JOB/LINKEDIN/LOG.log', { headers })
-      .then(r => {
-        if (!r.ok) throw new Error(`GitHub API ${r.status}`);
-        return r.json();
-      })
-      .then(data => {
-        if (!data?.content) throw new Error('empty response');
-        const text = atob(data.content.replace(/\n/g, ''));
+    fetch('log.csv?t=' + Date.now())
+      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
+      .then(text => {
         const all  = parseCSV(text);
         _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
         _writeLog    = all.filter(r => r.type === 'pending' || r.type === 'applied' || r.type === 'check').reverse();
@@ -676,10 +665,8 @@
   }
 
   function fetchJobsCSV() {
-    return fetch(XLS_CSV, {
-      headers: { 'Authorization': `Bearer ${XLS_PAT}`, 'Accept': 'application/vnd.github+json' }
-    }).then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(data => atob(data.content.replace(/\n/g, '')));
+    return fetch('jobs.csv?t=' + Date.now())
+      .then(r => r.ok ? r.text() : Promise.reject(r.status));
   }
 
   function loadData() {
@@ -868,14 +855,13 @@
 
   // ── Gate ─────────────────────────────────────────────────────────────────
   const GATE_KEY = 'pyjob_auth';
-  const LOG_PAT  = window._LOCAL_LOG_PAT || '__LOG_PAT_PLACEHOLDER__';
-  const XLS_PAT  = window._LOCAL_XLS_PAT || '__XLS_PAT_PLACEHOLDER__';
-  const XLS_CSV  = 'https://api.github.com/repos/jayreck996/XLS/contents/PY-JOB/LINKEDIN/jobs.csv';
+  const LOG_PAT = '';
+  const XLS_PAT = '';
+  const XLS_CSV = '';
 
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
     loadData();
-    _syncButtonStates();
   }
 
   function checkGate() {
