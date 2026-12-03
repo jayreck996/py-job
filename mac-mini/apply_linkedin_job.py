@@ -138,10 +138,11 @@ SUCCESS_SEL = (
 )
 
 
-def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None) -> str:
+def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None) -> tuple[str, str]:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
-    or a hard stop. Returns "applied", "needs-review", or "failed".
+    or a hard stop. Returns (status, notes) where status is one of
+    "applied", "needs-review", or "failed".
     """
     modal_ever_seen = False
 
@@ -150,18 +151,17 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
 
         # Success indicators
         if page.query_selector(SUCCESS_SEL):
-            return "applied"
+            return "applied", ""
 
         # Modal must still be open
         modal = page.query_selector(MODAL_SEL)
         if not modal:
             if modal_ever_seen:
-                # Verify closure was a successful submission, not an error/timeout
                 if page.query_selector(SUCCESS_SEL):
-                    return "applied"
-                return "needs-review"
+                    return "applied", ""
+                return "needs-review", "modal closed without success confirmation"
             else:
-                return "failed"    # modal never opened — Easy Apply button didn't work
+                return "failed", "modal never opened — Easy Apply button didn't work"
 
         modal_ever_seen = True
 
@@ -190,7 +190,6 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             legend = fieldset.query_selector("legend")
             question_text = legend.inner_text().strip() if legend else ""
             if not question_text:
-                # LinkedIn sometimes puts the question in aria-label on the first radio input
                 first_radio = fieldset.query_selector("input[type='radio'][aria-label]")
                 question_text = first_radio.get_attribute("aria-label") or "" if first_radio else ""
             if not question_text:
@@ -198,7 +197,6 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             answer_val = keyword_match(question_text, profile)
             if not answer_val:
                 continue
-            # Try matching by value attr, then by visible label text
             radio = (
                 fieldset.query_selector(f"input[type='radio'][value='{answer_val}']")
                 or fieldset.query_selector(f"label:has-text('{answer_val.title()}')")
@@ -235,18 +233,16 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             label_el = (page.query_selector(f"label[for='{inp_id}']") if inp_id else None)
             q_text   = label_el.inner_text().strip() if label_el else ""
             if not q_text:
-                # fall back to aria-label or placeholder for unlabelled inputs
                 q_text = (inp.get_attribute("aria-label") or
                           inp.get_attribute("placeholder") or "")
             if not q_text:
                 continue
             answer = answer_text_input(q_text, profile)
             if answer is None:
-                return "needs-review"       # unanswerable — flag for manual review
+                return "needs-review", f"unanswered question: {q_text[:200]}"
             elif answer:
                 inp.fill(answer)
                 time.sleep(0.3)
-            # else: "" = intentionally blank optional field, skip without blocking
 
         # ── Advance / submit ──────────────────────────────────────────────────
         submit_btn = modal.query_selector(
@@ -264,17 +260,19 @@ def handle_form(page, phone: str, profile: dict, resume_path: Path | None = None
             submit_btn.click()
             time.sleep(3)
             if page.query_selector(SUCCESS_SEL):
-                return "applied"
+                return "applied", ""
             if not page.query_selector("[data-test-modal-id='easy-apply-modal']"):
-                return "applied"
-            return "needs-review"   # modal still open after submit — something went wrong
+                return "applied", ""
+            return "needs-review", "modal still open after submit"
         elif next_btn:
             next_btn.click()
-            time.sleep(2)   # wait for LinkedIn's form AJAX to settle before re-reading DOM
+            time.sleep(2)
         else:
-            return "needs-review"       # stuck — no actionable button
+            # Collect visible button labels for diagnosis
+            btns = [b.inner_text().strip() for b in modal.query_selector_all("button") if b.inner_text().strip()]
+            return "needs-review", f"no next/submit button found; visible buttons: {btns[:5]}"
 
-    return "needs-review"
+    return "needs-review", f"form not completed after {MAX_FORM_PAGES} pages"
 
 
 def main() -> None:
@@ -335,8 +333,8 @@ def main() -> None:
             easy_btn.click()
             time.sleep(2)
 
-            status = handle_form(page, args.phone, profile, resume_path)
-            result(status)
+            status, notes = handle_form(page, args.phone, profile, resume_path)
+            result(status, notes)
 
         except Exception as e:
             result("failed", str(e)[:300])
