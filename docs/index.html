@@ -338,6 +338,13 @@
       </svg>
       <span id="applied-btn-label">Applied</span>
     </button>
+    <button class="btn-run" id="review-btn" onclick="triggerWorkflow('review.yml','review-btn','Retry review')">
+      <svg id="review-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41m-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9"/>
+        <path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5 5 0 0 0 8 3M3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9z"/>
+      </svg>
+      <span id="review-btn-label">Retry review</span>
+    </button>
   </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
@@ -700,8 +707,9 @@
   const SVG_CHECK  = '<path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/>';
   const SVG_X      = '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>';
   const SVG_CHECK_CIRCLE = '<path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="m10.97 4.97-.02.022-3.473 4.425-2.093-2.094a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05"/>';
-  const BTN_DEFAULT_ICON = { 'scrape-btn': SVG_SEARCH, 'pending-btn': SVG_BOLT, 'applied-btn': SVG_CHECK_CIRCLE };
-  const ALL_RUN_BTNS = ['scrape-btn', 'pending-btn', 'applied-btn'];
+  const SVG_RETRY = '<path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41m-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9"/><path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5 5 0 0 0 8 3M3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9z"/>';
+  const BTN_DEFAULT_ICON = { 'scrape-btn': SVG_SEARCH, 'pending-btn': SVG_BOLT, 'applied-btn': SVG_CHECK_CIRCLE, 'review-btn': SVG_RETRY };
+  const ALL_RUN_BTNS = ['scrape-btn', 'pending-btn', 'applied-btn', 'review-btn'];
 
   function _setBtnState(btnId, state, label) {
     const btn      = document.getElementById(btnId);
@@ -756,6 +764,7 @@
       { workflow: 'scrape.yml',  btnId: 'scrape-btn',  label: 'Scrape' },
       { workflow: 'pending.yml', btnId: 'pending-btn', label: 'Apply pending' },
       { workflow: 'applied.yml', btnId: 'applied-btn', label: 'Applied' },
+      { workflow: 'review.yml',  btnId: 'review-btn',  label: 'Retry review' },
     ].forEach(({ workflow, btnId, label }) => {
       fetch(`https://api.github.com/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=1`, { headers })
         .then(r => r.ok ? r.json() : null)
