@@ -38,7 +38,6 @@ PROFILE_FILE  = HERE / "profile.yml"
 
 NAV_TIMEOUT_MS  = 30_000
 STEP_PAUSE_S    = 1.5
-MAX_FORM_PAGES  = 6             # forms needing more steps are likely too complex to auto-apply
 
 
 def result(status: str, notes: str = "") -> None:
@@ -164,7 +163,7 @@ SUCCESS_SEL = (
 )
 
 
-def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
+def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[str, str]:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns (status, notes) where status is one of
@@ -172,7 +171,7 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
     """
     modal_ever_seen = False
 
-    for _page_num in range(MAX_FORM_PAGES):
+    for _page_num in range(max_pages):
         time.sleep(STEP_PAUSE_S)
 
         # Success indicators
@@ -315,16 +314,16 @@ def handle_form(page, phone: str, profile: dict) -> tuple[str, str]:
             btns = [b.inner_text().strip() for b in modal.query_selector_all("button") if b.inner_text().strip()]
             return "needs-review", f"no next/submit button found; visible buttons: {btns[:5]}"
 
-    return "needs-review", f"form not completed after {MAX_FORM_PAGES} pages"
+    return "needs-review", f"form not completed after {max_pages} pages"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job-id", required=True)
-    parser.add_argument("--url",    required=True)
-    parser.add_argument("--phone",  default="")
-    parser.add_argument("--resume", default="",
-                        help="Path to resume PDF (temp file written by listener)")
+    parser.add_argument("--job-id",    required=True)
+    parser.add_argument("--url",       required=True)
+    parser.add_argument("--phone",     default="")
+    parser.add_argument("--resume",    default="")
+    parser.add_argument("--max-pages", type=int, default=6)
     args = parser.parse_args()
 
     if not STORAGE_STATE.exists():
@@ -376,7 +375,7 @@ def main() -> None:
             easy_btn.click()
             time.sleep(2)
 
-            status, notes = handle_form(page, args.phone, profile)
+            status, notes = handle_form(page, args.phone, profile, args.max_pages)
             result(status, notes)
 
         except Exception as e:

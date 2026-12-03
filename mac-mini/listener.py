@@ -112,7 +112,7 @@ def run_scrape(keywords: str, location: str, max_results: int) -> tuple:
     return 200, output
 
 
-def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
+def run_apply(job_id: str, url: str, phone: str, resume_b64: str, max_pages: int = 6) -> tuple:
     env = dict(os.environ)
     for key in ("ANTHROPIC_API_KEY",):
         if ENV.get(key):
@@ -135,9 +135,10 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
     try:
         proc = subprocess.run(
             [PYTHON, str(HERE / "apply_linkedin_job.py"),
-             "--job-id", job_id,
-             "--url",    url,
-             "--phone",  phone,
+             "--job-id",    job_id,
+             "--url",       url,
+             "--phone",     phone,
+             "--max-pages", str(max_pages),
              *resume_args],
             cwd=str(HERE),
             env=env,
@@ -262,9 +263,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             phone      = body.get("phone",      "")
             resume_b64 = body.get("resume_b64", "")
-            log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'}")
+            max_pages  = int(body.get("max_pages", 6))
+            log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'} max_pages={max_pages}")
             with _run_lock:
-                status, out = run_apply(job_id, url, phone, resume_b64)
+                status, out = run_apply(job_id, url, phone, resume_b64, max_pages)
 
         self._send_json(status, out)
 

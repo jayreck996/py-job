@@ -29,7 +29,8 @@ RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
 PHONE          = os.environ.get("PHONE", "")
 RUN_LOG        = os.environ.get("RUN_LOG", "")
-RUN_MODE       = "pending"
+RUN_MODE       = os.environ.get("RUN_MODE", "pending")
+MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
@@ -206,6 +207,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
         "url":        job["url"],
         "phone":      PHONE,
         "resume_b64": resume_b64,
+        "max_pages":  MAX_PAGES,
     }).encode()
     headers = _auth_headers()
     headers["Content-Type"] = "application/json"
