@@ -169,7 +169,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
     or a hard stop. Returns (status, notes) where status is one of
     "applied", "needs-review", or "failed".
     """
-    modal_ever_seen = False
+    modal_ever_seen    = False
+    prev_modal_text    = ""
 
     for _page_num in range(max_pages):
         time.sleep(STEP_PAUSE_S)
@@ -189,6 +190,19 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
                 return "failed", "modal never opened — Easy Apply button didn't work"
 
         modal_ever_seen = True
+
+        # ── Stuck-page detection ──────────────────────────────────────────────
+        # Compare pre-fill modal text to previous iteration; if unchanged, Next
+        # didn't advance the form (blocked by a validation error we can't satisfy).
+        current_modal_text = modal.inner_text()
+        if prev_modal_text and current_modal_text == prev_modal_text:
+            err_els = modal.query_selector_all(
+                "[data-test-inline-feedback--error], .artdeco-inline-feedback--error"
+            )
+            err_msgs = [e.inner_text().strip() for e in err_els if e.inner_text().strip()]
+            detail   = "; ".join(err_msgs) if err_msgs else "validation error (no message found)"
+            return "needs-review", f"stuck on form page {_page_num} — {detail}"
+        prev_modal_text = current_modal_text
 
         # ── Phone ────────────────────────────────────────────────────────────
         phone_input = modal.query_selector(
@@ -307,6 +321,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
                 return "applied", ""
             return "needs-review", "modal still open after submit"
         elif next_btn:
+            prev_modal_text = modal.inner_text()  # snapshot after fill, before click
             next_btn.click()
             time.sleep(2)
         else:
