@@ -11,6 +11,24 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+## ASSET:py-job 2026-12-03 14:53 → Stuck-page detection, log snapshot fix, unlimited cap, minlength, table sort
+
+**Stuck-page detection (`mac-mini/apply_linkedin_job.py`):**
+`handle_form` now snapshots modal inner text before each Next click and compares it on the following iteration. If the page didn't advance, returns `needs-review` immediately with validation detail instead of exhausting all pages. Diagnostic runs confirmed all stuck jobs are blocked on form page 1 (Contact Information) — silent validation, no readable error text (LinkedIn uses hashed CSS module class names). Page text dump in notes identifies the city/location field as the likely blocker (explicitly blanked in `profile.yml` to avoid autocomplete hang; if required the form silently rejects the page).
+
+**Log column semantics (`pending.py`, `apply.py`):**
+All three log columns now write a post-run CSV snapshot (not deltas). `pending` is zeroed for `needs-review` and `applied` runs. Run `type` now reflects `RUN_MODE` correctly (`needs-review` vs `pending`).
+
+**Apply cap lifted (`pending.yml`, `review.yml`):**
+`APPLY_CAP=0` hardcoded in both workflows — processes all matching jobs per run. `applied.yml` was already unlimited.
+
+**`minlength` support:** Required text fields with no keyword match now use `profile.summary` as fallback when `minlength > 2`. Keyword-matched answers also padded if too short, truncated to `maxlength` if set.
+
+**Table sort (`docs/index.html`):** Default sort changed to `applied_at ?? scraped_at` (latest update first). Clicking Scraped/Applied column headers still sorts by those fields individually.
+
+**Review run results:** 7 applied (FindCore, Harrington Starr, Manpower Singapore, Ampstek, Propel, Prime Strategies Group, Robert Half), 18 still needs-review — all stuck on Contact Information page 1.
+
+**Commits:** `dd48add`, `440451a`, `6d00a0b`, `93cee2b`, `40cbd2c`, `82d10a0`, `c661f4f`, `f508da8`, `3d9fcb9`
 ## ASSET:py-job 2026-12-02 09:00 → Dashboard overhaul, log schema migration, pipeline hardening
 
 **Dashboard (docs/index.html):**
