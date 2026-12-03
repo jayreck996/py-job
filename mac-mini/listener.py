@@ -40,6 +40,8 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 ENV_FILE = HERE / ".env"
 LOG_FILE = HERE / "listener.log"
+_VENV_PY = HERE / ".venv" / "bin" / "python3"
+PYTHON = str(_VENV_PY) if _VENV_PY.exists() else PYTHON
 LISTEN_PORT = 8789          # 8787=py-redwolf, 8788=py-asis
 SCRAPE_TIMEOUT_SECONDS = 120
 APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
@@ -78,7 +80,7 @@ def log(msg: str) -> None:
 def run_scrape(keywords: str, location: str, max_results: int) -> tuple:
     try:
         proc = subprocess.run(
-            [sys.executable, str(HERE / "scrape_linkedin_jobs.py"),
+            [PYTHON, str(HERE / "scrape_linkedin_jobs.py"),
              "--keywords", keywords,
              "--location", location,
              "--max", str(max_results)],
@@ -132,7 +134,7 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
 
     try:
         proc = subprocess.run(
-            [sys.executable, str(HERE / "apply_linkedin_job.py"),
+            [PYTHON, str(HERE / "apply_linkedin_job.py"),
              "--job-id", job_id,
              "--url",    url,
              "--phone",  phone,
@@ -170,7 +172,7 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str) -> tuple:
 def run_check(job_id: str, url: str) -> tuple:
     try:
         proc = subprocess.run(
-            [sys.executable, str(HERE / "check_applied.py"),
+            [PYTHON, str(HERE / "check_applied.py"),
              "--job-id", job_id,
              "--url",    url],
             cwd=str(HERE),
