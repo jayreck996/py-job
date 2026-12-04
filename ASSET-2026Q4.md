@@ -12,6 +12,14 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-04 → OAuth sign-in repaired and private dashboard verified
+
+The dashboard returned `?auth=failed` because the py-job GitHub App had no OAuth client secret. Created an OAuth client secret and uploaded it to the Cloudflare py-job Worker as encrypted `GITHUB_CLIENT_SECRET`. Removed the temporary local transfer file after upload.
+
+Opened the Worker login route and verified successful return to the dashboard with a signed-in session. The page loaded 51 jobs and private scrape/write logs. This verifies OAuth callback and authenticated XLS/LOG reads. Dashboard deletion and workflow dispatch were not exercised during this verification. OAuth credentials are separate from the Actions App private keys used to mint installation tokens.
+
+
+
 ## ASSET:py-job 2026-12-04 → Remaining workflow PAT migration deployed
 
 Expanded the py-job App installation to YML. The four pipeline workflows now use an installation token with Contents read permission for YML, alongside the previously migrated XLS/LOG tokens. Removed YML_PAT from Actions secrets. The final secret-name audit found an unused PDF_PAT entry still present. Production changes were committed and pushed to main as `27783a4`.
