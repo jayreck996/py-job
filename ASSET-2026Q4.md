@@ -12,6 +12,16 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-04 → local_dashboard.py upgraded to full worker replica
+
+`local_dashboard.py` previously served only the two read-only feeds (`/api/jobs`, `/api/logs`) and returned 404 for all other worker endpoints. The file was rewritten to replicate every endpoint the Cloudflare Worker exposes, using the signed-in `gh` CLI as the auth layer instead of OAuth sessions.
+
+New endpoints added: `GET /api/workflows?workflow=` (last 5 runs for a given workflow), `GET /api/workflow-run?run_id=` (single run status for polling), `POST /api/workflows/dispatch` (triggers a `workflow_dispatch` event on the target workflow with `ref=main`), `POST /api/jobs/delete` (reads the jobs CSV, removes selected `job_id` rows using Python's `csv` module for correct quoted-field handling, and PUTs the updated file back via the GitHub Contents API with up to 5 conflict retries).
+
+`/api/jobs` and `/api/logs` now also return `sha` alongside `text` to match the worker response shape exactly.
+
+A single `_gh(path, method, body)` helper replaces the old `_gh_text` function; it passes JSON bodies via `--input -` on stdin. `do_POST` was added alongside the existing `do_GET`. Verified: `/api/session` returns `authenticated: true`, `/api/workflows?workflow=scrape.yml` returns 5 runs. Workflow dispatch and job delete were not exercised during this session. Start with `python3 local_dashboard.py`.
+
 ## ASSET:py-job 2026-12-04 → OAuth sign-in repaired and private dashboard verified
 
 The dashboard returned `?auth=failed` because the py-job GitHub App had no OAuth client secret. Created an OAuth client secret and uploaded it to the Cloudflare py-job Worker as encrypted `GITHUB_CLIENT_SECRET`. Removed the temporary local transfer file after upload.
