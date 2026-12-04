@@ -11,6 +11,17 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 ## ASSET:py-job {YYYY-MM-DD HH:MM} → {CONTENT}
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
+
+## ASSET:py-job 2026-12-04 → Production GitHub App installation token migration
+
+The scrape, pending, review, and applied workflows now mint installation tokens scoped to XLS and LOG with Contents write permission. PDF is public and its checkout uses the workflow GitHub token. Removed the XLS_PAT and LOG_PAT repository secret entries. Production cutover committed and pushed to main as `e736502`.
+
+Each repository has its own GitHub App ID in the Actions variable `DATA_APP_ID` and its App private key in encrypted Actions secret `DATA_APP_PRIVATE_KEY`. The workflows use the pinned `actions/create-github-app-token` v2 action. The temporary rollout gate and PAT fallback were removed during cutover.
+
+**Verification:** Successfully minted each App's installation token and read the main branch of its target data repositories. Created and deleted a temporary branch reference in each target repository to verify write access without changing data files. Revoked the verification tokens afterward. GitHub secret-name checks confirmed that neither py-job nor py-post retains XLS_PAT or LOG_PAT. Workflow diffs passed whitespace checks. Full application workflows have not been executed after cutover.
+
+**Credential scope and remaining items:** Removing repository secret entries does not revoke the underlying personal access token, which may still support other repositories. Generated App key PEM files remain in Windows Downloads. The Worker OAuth client secret and account sign-in configuration are separate from this Actions installation-token migration.
+
 ## ASSET:py-job 2026-12-04 → GitHub App OAuth dashboard proxy
 
 Created a dedicated GitHub App for `py-job` and installed it only on `py-job`, `XLS`, and `LOG`, with Contents read/write and Actions read/write permissions. Added a Cloudflare Worker OAuth proxy (`worker/src/index.js`) with KV-backed, expiring sessions. The dashboard now fetches private jobs/log CSVs, deletes selected jobs, and lists/dispatches the allowlisted workflows through the Worker; its browser storage contains only an opaque session ID. `deploy-pages.yml` no longer copies private CSVs into the public Pages artifact and deploys on pushes to `main`.
