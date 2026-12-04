@@ -2,7 +2,8 @@ name: pending
 
 on:
   schedule:
-    - cron: "30 8 * * *"
+    - cron: "0 0 * * *"
+      timezone: Pacific/Auckland
   workflow_dispatch: {}
 
 concurrency:

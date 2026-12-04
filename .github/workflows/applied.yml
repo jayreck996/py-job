@@ -2,7 +2,8 @@ name: applied
 
 on:
   schedule:
-    - cron: "0 10 * * *"
+    - cron: "0 0 * * *"
+      timezone: Pacific/Auckland
   workflow_dispatch: {}
 
 concurrency:
