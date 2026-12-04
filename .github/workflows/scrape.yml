@@ -20,13 +20,23 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Mint pipeline repository installation token
+        id: pipeline_token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.DATA_APP_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: YML
+          permission-contents: read
+
       - name: Check out YML
         uses: actions/checkout@v4
         with:
           repository: jayreck996/YML
           ref: main
           path: YML
-          token: ${{ secrets.YML_PAT }}
+          token: ${{ steps.pipeline_token.outputs.token }}
 
       - uses: actions/setup-python@v5
         with:
