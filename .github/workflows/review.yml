@@ -42,7 +42,6 @@ jobs:
 
       - name: Mint XLS,LOG installation token
         id: data_token
-        if: vars.USE_DATA_APP == 'true'
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
           app-id: ${{ vars.DATA_APP_ID }}
@@ -58,7 +57,7 @@ jobs:
           ref: main
           path: ${{ steps.cfg.outputs.xls_checkout_path }}
           fetch-depth: 0
-          token: ${{ steps.data_token.outputs.token || (vars.USE_DATA_APP != 'true' && secrets.XLS_PAT) }}
+          token: ${{ steps.data_token.outputs.token }}
 
       - name: Check out LOG
         uses: actions/checkout@v4
@@ -67,18 +66,7 @@ jobs:
           ref: main
           path: ${{ steps.cfg.outputs.log_checkout_path }}
           fetch-depth: 0
-          token: ${{ steps.data_token.outputs.token || (vars.USE_DATA_APP != 'true' && secrets[steps.cfg.outputs.log_pat_name]) }}
-
-      - name: Mint PDF installation token
-        id: pdf_token
-        if: vars.USE_DATA_APP == 'true'
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.DATA_APP_ID }}
-          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: PDF
-          permission-contents: read
+          token: ${{ steps.data_token.outputs.token }}
 
       - name: Check out PDF
         uses: actions/checkout@v4
@@ -86,7 +74,7 @@ jobs:
           repository: ${{ steps.cfg.outputs.pdf_repository }}
           ref: main
           path: ${{ steps.cfg.outputs.pdf_checkout_path }}
-          token: ${{ steps.pdf_token.outputs.token || (vars.USE_DATA_APP != 'true' && secrets.XLS_PAT) }}
+          token: ${{ github.token }}
 
       - name: Retry needs-review jobs
         env:
@@ -101,7 +89,7 @@ jobs:
           RESUME_PDF:              ${{ steps.cfg.outputs.resume_pdf }}
           RUN_MODE:                needs-review
           MAX_PAGES:               "12"
-          XLS_PAT:                 ${{ steps.data_token.outputs.token || (vars.USE_DATA_APP != 'true' && secrets.XLS_PAT) }}
+          XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
         run: python3 .github/scripts/pending.py
