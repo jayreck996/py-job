@@ -12,6 +12,16 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-04 → Remaining workflow PAT migration deployed
+
+Expanded the py-job App installation to YML. The four pipeline workflows now use an installation token with Contents read permission for YML, alongside the previously migrated XLS/LOG tokens. Removed YML_PAT from Actions secrets. The final secret-name audit found an unused PDF_PAT entry still present. Production changes were committed and pushed to main as `27783a4`.
+
+**Verification:** Minted installation tokens using each repository's App key. Verified py-job read access to YML. Verified py-post read access and temporary branch creation/deletion in YML, JSON, JSONL, PROTO, IMG and PDF. Deleted the temporary branches and revoked verification tokens. Workflow diffs passed whitespace checks. Full application workflows have not been executed after this cutover.
+
+**Credential status:** App IDs remain in Actions variable `DATA_APP_ID`; private keys remain in encrypted Actions secret `DATA_APP_PRIVATE_KEY`. Removing PAT secret entries does not revoke the underlying personal tokens. Generated App PEM files remain in Windows Downloads. Worker OAuth configuration is managed separately.
+
+
+
 ## ASSET:py-job 2026-12-04 → Production GitHub App installation token migration
 
 The scrape, pending, review, and applied workflows now mint installation tokens scoped to XLS and LOG with Contents write permission. PDF is public and its checkout uses the workflow GitHub token. Removed the XLS_PAT and LOG_PAT repository secret entries. Production cutover committed and pushed to main as `e736502`.
