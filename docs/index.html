@@ -389,8 +389,7 @@
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let _pullLogLoading = false;
-  let _pullRunDefaulted = false;
-  const _expandedPullRuns = new Set();
+  const _collapsedPullRuns = new Set();
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
   const _runConfirmTimers = {};
@@ -714,15 +713,13 @@
         groups.get(key).lines.push(line);
       }
       const runs = [...groups.entries()].reverse();
-      const defaultOpenRun = !_pullRunDefaulted && runs.length ? runs[0][0] : '';
       list.innerHTML = runs.map(([key, group]) => {
-        const open = _expandedPullRuns.has(key) || key === defaultOpenRun;
+        const open = !_collapsedPullRuns.has(key);
         return `<details class="pull-log-run" data-run-key="${escapeHtml(key)}"${open ? ' open' : ''}>
           <summary>${escapeHtml(group.workflow)} · run ${escapeHtml(group.runId)} · ${group.lines.length} entries</summary>
           <pre class="pull-log-raw">${escapeHtml(group.lines.join('\n'))}</pre>
         </details>`;
       }).join('');
-      if (runs.length) _pullRunDefaulted = true;
       if (!records.length) list.innerHTML = '<div class="pull-log-empty">No polling entries recorded yet.</div>';
     } catch {
       count.textContent = LOCAL_PREVIEW ? 'Published dashboard only' : 'Unavailable';
@@ -736,8 +733,8 @@
   document.getElementById('pull-log-list').addEventListener('toggle', event => {
     const run = event.target;
     if (!(run instanceof HTMLDetailsElement) || !run.classList.contains('pull-log-run')) return;
-    if (run.open) _expandedPullRuns.add(run.dataset.runKey);
-    else _expandedPullRuns.delete(run.dataset.runKey);
+    if (run.open) _collapsedPullRuns.delete(run.dataset.runKey);
+    else _collapsedPullRuns.add(run.dataset.runKey);
   }, true);
 
   function fetchJobsCSV() {
