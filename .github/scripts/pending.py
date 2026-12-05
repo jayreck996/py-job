@@ -203,6 +203,8 @@ def fetch_latest_jobs() -> list | None:
 
 def apply_one(job: dict, resume_b64: str) -> dict:
     payload = json.dumps({
+        "async": True,
+        "request_key": os.environ.get("GITHUB_RUN_ID", "manual") + ":" + job["job_id"],
         "job_id":     job["job_id"],
         "url":        job["url"],
         "phone":      PHONE,
@@ -233,6 +235,23 @@ def apply_one(job: dict, resume_b64: str) -> dict:
 
         if not isinstance(result, dict):
             return {"status": "needs-review", "notes": "unexpected response from apply endpoint"}
+        if result.get("task_id"):
+            task_id = result["task_id"]
+            for poll in range(180):
+                if result.get("state") == "completed":
+                    result = result["result"]
+                    break
+                time.sleep(10)
+                request = urllib.request.Request(APPLY_URL,
+                    data=json.dumps({"task_id": task_id}).encode(),
+                    headers=headers, method="POST")
+                try:
+                    with urllib.request.urlopen(request, timeout=30) as response:
+                        result = json.load(response)
+                except (OSError, ValueError):
+                    continue
+            else:
+                return {"status": "needs-review", "notes": f"Task {task_id} still pending; check before retrying"}
         if result.get("status") == "failed":
             result["status"] = "needs-review"
         return result

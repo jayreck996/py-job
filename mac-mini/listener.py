@@ -25,6 +25,8 @@ for Claude-assisted screening question answers — see apply_linkedin_job.py).
 See com.py-job.listener.plist.template for launchd setup.
 """
 
+from application_tasks import ApplicationTasks
+
 import base64
 import json
 import os
@@ -48,6 +50,7 @@ APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several mi
 MAX_BODY_BYTES = 10_000_000  # 10 MB — covers base64-encoded resume PDF (~500 KB → ~700 KB b64)
 
 _run_lock = threading.Lock()
+TASKS = ApplicationTasks(HERE / ".application-tasks")
 
 
 def load_env(path: Path) -> dict:
@@ -248,6 +251,25 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
         except json.JSONDecodeError:
             self._send_json(400, '{"error": "not valid JSON"}')
+            return
+
+        if path == "/apply" and body.get("task_id"):
+            task = TASKS.get(str(body["task_id"]))
+            self._send_json(200 if task else 404, json.dumps(task or {"error": "Unknown task"}))
+            return
+
+        if path == "/apply" and body.get("async"):
+            if not body.get("job_id") or not body.get("url") or not body.get("request_key"):
+                self._send_json(400, '{"error": "job_id, url and request_key required"}')
+                return
+            def execute():
+                with _run_lock:
+                    _, output = run_apply(
+                        str(body["job_id"]), str(body["url"]), body.get("phone", ""),
+                        body.get("resume_b64", ""), int(body.get("max_pages", 6)))
+                return json.loads(output)
+            task = TASKS.submit(str(body["job_id"]), str(body["request_key"]), execute)
+            self._send_json(202, json.dumps(task))
             return
 
         job_id = body.get("job_id", "")
