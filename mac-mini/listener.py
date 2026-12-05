@@ -46,7 +46,7 @@ _VENV_PY = HERE / ".venv" / "bin" / "python3"
 PYTHON = str(_VENV_PY) if _VENV_PY.exists() else sys.executable
 LISTEN_PORT = 8789          # 8787=py-redwolf, 8788=py-asis
 SCRAPE_TIMEOUT_SECONDS = 120
-APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
+APPLY_TIMEOUT_SECONDS  = 900    # Easy Apply multi-step form can take several minutes
 MAX_BODY_BYTES = 10_000_000  # 10 MB — covers base64-encoded resume PDF (~500 KB → ~700 KB b64)
 
 _run_lock = threading.Lock()
