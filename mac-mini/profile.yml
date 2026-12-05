@@ -65,6 +65,9 @@ autocomplete:
 # Ollama/Claude picks the best available option using these as the target answer.
 screening_answers:
 
+  "do you hold a full nz drivers licence | full nz driving licence confirmed": "Yes"
+  "do you have access to your own vehicle | own vehicle access confirmed": "Yes"
+
   "graduation date | when did you graduate | date graduated": "July 2026"
   "graduation month": "July"
   "degree completed | have you completed your degree": "Yes"
