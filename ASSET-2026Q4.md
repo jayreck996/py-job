@@ -12,6 +12,12 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 11:50 → Scrape polling-log commits verified end to end
+
+Investigated failing scrape runs. First failure was Cloudflare error 1010 because the Python Worker reporter used its default `Python-urllib` User-Agent; set it to `py-job-actions/1.0`. The next run confirmed per-entry commits worked, then failed publishing the separate `LOG.log`: the Actions runner had also modified a local `PULL.log`, so the publish helper could not rebase after the Worker advanced LOG. Updated `pull_log.py` to stop writing a local duplicate when live reporting is configured.
+
+Scrape run [47578969087](https://github.com/jayreck996/py-job/actions/runs/47578969087) completed successfully. Verified three separate LOG commits for that run: `run-start`, `scrape-start`, and `scrape-result`. The separate `LOG.log` publish step also succeeded. The Worker now commits each event to GitHub and the dashboard reads that committed file through the Worker; no local temporary PULL.log is produced on the live path.
+
 ## ASSET:py-job 2026-12-06 11:26 → Dashboard reads the committed PULL.log directly
 
 Following the user's direction to avoid a temporary log, changed `GET /api/pull-log` to read `LOG/PY-JOB/PULL.log` from GitHub through the Worker. Each poll event is already committed by the Worker as it arrives, so the dashboard's existing 3-second refresh reads the same committed file. The Actions runner mints a fresh GitHub App installation token scoped to LOG Contents write and refreshes it before expiry during long runs. The Worker no longer writes poll entries to the Durable Object; the old binding remains deployed but is unused by the polling-log routes.
