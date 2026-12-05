@@ -76,17 +76,20 @@ screening_answers:
   "immigration status | residency status | current immigration status | migration status": "New Zealand Permanent Resident"
   "work status in new zealand | current work status in new zealand | employment eligibility new zealand": "I hold New Zealand Permanent Residency."
   "visa status | current visa | visa type | visa category":  "New Zealand Permanent Resident"
-  "open work visa | open visa | open work permit | unrestricted work visa": "Yes"
+  "open work visa | open visa | open work permit | unrestricted work visa": "No"
 
   # General authorisation
-  "authorized to work | legally authorized | work authorization | legally eligible to work | eligibility to work": "Yes"
-  "right to work | legal right to work | work rights | work entitlement": "Yes"
-  "do you currently hold the legal right | hold the right to work | hold a right to work": "Yes"
   "currently based in new zealand | are you currently in new zealand | are you currently located in new zealand | do you currently live in new zealand | residing in new zealand": "Yes"
 
   # Sponsorship
   "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa | need sponsorship | employer sponsorship | work visa sponsorship": "No"
   "require work permit | need a work permit | work permit required": "No"
+
+  "australia work visa": "No"
+  "uk right to work": "No"
+  "right to work in singapore": "No"
+  "work location preference": "Remote from New Zealand"
+  "overseas relocation": "No"
 
   # ── Availability & schedule ───────────────────────────────────────────────────
   "notice period | what is your notice period | how much notice | length of notice | notice required | current notice period | serving notice": "Immediately"

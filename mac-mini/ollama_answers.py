@@ -3,6 +3,8 @@ import json
 import urllib.request
 from functools import lru_cache
 
+UNANSWERABLE = {}
+
 MODEL = "qwen2.5:7b"
 SCHEMA = {
     "type": "object",
@@ -31,11 +33,15 @@ def preset_bank(profile):
 
 def select_answer(question, profile):
     result = _select(question, json.dumps(profile, sort_keys=True), ())
+    if "answer" not in result:
+        UNANSWERABLE[question] = result.get("reason", "No validated preset answer")
     return result.get("answer")
 
 
 def select_choice(question, options, profile):
     result = _select(question, json.dumps(profile, sort_keys=True), tuple(options))
+    if "selected_option" not in result:
+        UNANSWERABLE[question] = result.get("reason", "No validated matching option")
     return result.get("selected_option")
 
 
@@ -71,8 +77,10 @@ def _select(question, serialized, choices):
         )
         with urllib.request.urlopen(request, timeout=60) as response:
             result = json.loads(json.load(response)["message"]["content"])
-        if not isinstance(result, dict) or result.get("needs_review") is not False:
-            return {}
+        if not isinstance(result, dict):
+            return {"reason": "Ollama returned an invalid response"}
+        if result.get("needs_review") is not False:
+            return {"reason": str(result.get("reason") or "Preset information is insufficient")[:180]}
         key = result.get("preset_key")
         if not isinstance(key, str) or key not in presets:
             return {}
@@ -87,5 +95,5 @@ def _select(question, serialized, choices):
         if not isinstance(answer, (str, int, float, bool)):
             return {}
         return {"answer": str(answer), "preset_key": key}
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return {"reason": "Ollama unavailable or invalid JSON (" + type(error).__name__ + ")"}

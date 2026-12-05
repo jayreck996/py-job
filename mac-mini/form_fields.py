@@ -2,7 +2,7 @@
 import re
 import json
 from pathlib import Path
-from ollama_answers import select_answer, select_choice
+from ollama_answers import select_answer, select_choice, UNANSWERABLE
 
 
 def words(value):
@@ -183,6 +183,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
 
 def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
     """Rescan conditional fields until the form structure stops changing."""
+    UNANSWERABLE.clear()
     deterministic_lookup = lookup
     def lookup(question, answers):
         answer = deterministic_lookup(question, answers)
@@ -231,5 +232,10 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
                     issues.append(f'{question}: requires a configured answer')
         page.wait_for_timeout(150)
         if modal.evaluate("e => e.innerHTML") == before:
+            if issues:
+                reasons = [f"Unanswerable question: {question} — {reason}"
+                           for question, reason in UNANSWERABLE.items()
+                           if any(question in issue for issue in issues)]
+                issues = reasons + issues
             return list(dict.fromkeys(issues))
     return list(dict.fromkeys(issues + ['Form kept changing; review newly revealed fields']))
