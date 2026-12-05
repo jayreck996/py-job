@@ -1,6 +1,6 @@
 name: apply-review
 
-# Retries jobs previously flagged as needs-review with a higher form-page cap (12).
+# Retries up to five jobs previously flagged as needs-review with a higher form-page cap (12).
 # Manual dispatch only — run after updating profile.yml screening answers.
 
 on:
@@ -108,7 +108,7 @@ jobs:
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
-          APPLY_CAP:               "0"
+          APPLY_CAP:               "5"
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           RESUME_PDF:              ${{ steps.cfg.outputs.resume_pdf }}
