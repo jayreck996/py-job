@@ -98,6 +98,7 @@ def _record(workflow: str, event: str, **fields):
                     headers={
                         "Authorization": f"Bearer {PULL_REPORT_TOKEN}",
                         "X-GitHub-Token": _github_write_token(),
+                        "Origin": "https://jayreck996.github.io",
                         "Content-Type": "application/json",
                     },
                 )
