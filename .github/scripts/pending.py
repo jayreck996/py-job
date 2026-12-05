@@ -253,6 +253,12 @@ def main():
     pending = [r for r in rows if r.get("status") == target_status]
     print(f"Mode: {RUN_MODE} | {target_status} jobs: {len(pending)}, applying up to {APPLY_CAP}", flush=True)
 
+    requested = os.environ.get("REVIEW_JOB_IDS", "").strip()
+    if requested and RUN_MODE == "needs-review":
+        ids = {part.strip() for part in requested.split(",")}
+        if not all(job_id.isdecimal() for job_id in ids):
+            raise ValueError("Review job IDs must be comma-separated numbers")
+        pending = [row for row in pending if row["job_id"] in ids]
     to_apply = pending if APPLY_CAP <= 0 else pending[:APPLY_CAP]
     rows_by_id = {r["job_id"]: r for r in rows}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

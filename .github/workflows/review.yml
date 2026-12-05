@@ -4,7 +4,12 @@ name: apply-review
 # Manual dispatch only — run after updating profile.yml screening answers.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      job_ids:
+        description: "Optional comma-separated job IDs to review"
+        required: false
+        type: string
 
 concurrency:
   group: py-job-write
@@ -97,6 +102,7 @@ jobs:
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           RESUME_PDF:              ${{ steps.cfg.outputs.resume_pdf }}
+          REVIEW_JOB_IDS: ${{ inputs.job_ids }}
           RUN_MODE:                needs-review
           MAX_PAGES:               "12"
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
