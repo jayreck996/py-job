@@ -75,8 +75,6 @@ def _path() -> Path | None:
 def _record(workflow: str, event: str, **fields):
     global _github_token, _github_token_expires
     path = _path()
-    if not path:
-        return
     row = {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "workflow": workflow or os.environ.get("PULL_WORKFLOW", "unknown"),
@@ -85,9 +83,10 @@ def _record(workflow: str, event: str, **fields):
         "event": event,
         **fields,
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as log:
-        log.write(json.dumps(row, separators=(",", ":")) + "\n")
+    if path and not PULL_REPORT_URL:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as log:
+            log.write(json.dumps(row, separators=(",", ":")) + "\n")
     if PULL_REPORT_URL and PULL_REPORT_TOKEN and PULL_APP_ID and PULL_APP_PRIVATE_KEY:
         for attempt in range(3):
             try:
@@ -129,10 +128,9 @@ def _record(workflow: str, event: str, **fields):
 
 def reset(workflow: str):
     path = _path()
-    if not path:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("", encoding="utf-8")
+    if path and not PULL_REPORT_URL:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
     _record(workflow, "run-start")
 
 
