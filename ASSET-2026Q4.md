@@ -12,6 +12,12 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 11:26 → Dashboard reads the committed PULL.log directly
+
+Following the user's direction to avoid a temporary log, changed `GET /api/pull-log` to read `LOG/PY-JOB/PULL.log` from GitHub through the Worker. Each poll event is already committed by the Worker as it arrives, so the dashboard's existing 3-second refresh reads the same committed file. The Actions runner mints a fresh GitHub App installation token scoped to LOG Contents write and refreshes it before expiry during long runs. The Worker no longer writes poll entries to the Durable Object; the old binding remains deployed but is unused by the polling-log routes.
+
+Pushed as `ea92976`; Worker version `348024b2-b853-4eb1-aad8-b87d2c8a3cd5` is deployed. This supersedes the prior plan to read the dashboard stream from Durable Object storage. No live scrape or apply run was started solely to test per-entry GitHub commits; the next normal workflow run will exercise the write and read-through path.
+
 ## ASSET:py-job 2026-12-06 11:23 → Worker commits every polling entry to GitHub
 
 Changed the live polling-log path so each event is committed immediately to `LOG/PY-JOB/PULL.log` by the Cloudflare Worker. The Actions runner sends the event and a short-lived GitHub App installation token scoped to `LOG` Contents write; the Worker reads the current file SHA, appends the JSONL row (or resets the file for `run-start`), and commits the updated file. Event IDs make retries idempotent. Removed the end-of-run PULL.log publisher to prevent it overwriting the per-entry commits. The Worker also stores the current run in its Durable Object for dashboard reads every 3 seconds.
