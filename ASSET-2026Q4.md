@@ -12,6 +12,29 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 10:43 → Polling log live-update path audited
+
+The pending workflow submits an asynchronous apply task to the Mac mini listener, then polls its task endpoint every 10 seconds. It appends each state change (and a periodic heartbeat) to `LOG/PY-JOB/PULL.log` in the GitHub Actions runner; the workflow publishes that file to the LOG repository at the end of the run. The Mac mini does not push the log to GitHub Actions.
+
+Added direct event reporting from the GitHub Actions runner to the Cloudflare Worker, with pending-task poll records emitted every 10 seconds. The Worker validates and stores the current run in a SQLite-backed Durable Object; the signed-in dashboard requests the latest records from the Worker every 3 seconds. This avoids creating a GitHub commit for every poll. The canonical `PULL.log` remains committed once when the workflow completes. The Worker remains part of the dashboard for OAuth and private data/API access; only the live-log cache uses the Durable Object.
+
+Commit `b4d8151` is pushed to `main` and was fast-forwarded on the Mac mini. Pages run [47571578801](https://github.com/jayreck996/py-job/actions/runs/47571578801) initially failed with a generic Pages service error after artifact upload; rerunning it succeeded. Live page inspection confirmed the polling panel and 3-second refresh. The Worker was deployed from the Mac mini as version `216774e0-8ced-4eb7-86c4-5d578ec16f59`, with the `PULL_LOG` Durable Object binding. An unauthenticated POST to `/api/pull-log/report` returned HTTP 401, confirming the route is active and protected. End-to-end delivery of an authenticated event to the dashboard remains to be confirmed by the next real workflow run; no scrape/apply workflow was triggered solely for verification.
+
+## ASSET:py-job 2026-12-05 18:35 → Application field handling and confirmed profile answers deployed
+
+Fixed false applied results by requiring visible submission confirmation and checking the posting again after submission. Removed assumptions that a missing modal or Easy Apply button proves success. Verification timeouts and script errors return needs-review. Unconfirmed results clear applied_at.
+
+Live inspection of FindCore job 4489344690 and Harrington Starr job 4496338036 found single-page forms with selected uploaded CVs and empty required telephone inputs using generated IDs. Added form_fields.py to identify controls through labels, accessibility attributes, input types, title and autocomplete clues. Existing uploaded CV selections are preserved. Required values use configured answers, native validity and inline errors are checked, and unresolved questions record their options for review. Removed arbitrary first-option and NA fallbacks and generated screening answers. Corrected invalid YAML structure in profile.yml that had caused profile loading to fall back to an empty dictionary.
+
+Extended handling to accessible custom dropdowns, radio buttons and checkboxes, with bounded rescanning for conditional fields and change/blur notifications. Added optional comma-separated job_ids input to review.yml for targeted retries. Repeated work/education sections and unfamiliar custom widgets still require further coverage. Matching accuracy across live applications has not been measured.
+
+Verification on the Mac mini passed all 23 tests, including Chrome fixtures for phone filling, CV selection, dropdown/radio answers, validation, custom dropdowns and conditional fields. Targeted review run https://github.com/jayreck996/py-job/actions/runs/47470483765 retried the two jobs with configured contact details. Both final records remained needs-review with “submission not confirmed: no explicit applied status”. Application-history verification remains outstanding before another retry.
+
+Used CVs in md-repo/jay to add identity and education answers and update the current role to HR Systems & AI Intern. User confirmed LinkedIn URL https://www.linkedin.com/in/jayreck/ and immediate availability; both are now configured. Other conflicting CV details, country-specific authorization, sponsorship and skill-specific experience require confirmation.
+
+Code and profile changes were pushed and synchronized to the Mac mini through commit 1004b44. Field-control changes include cdf72df; targeted review support is a5fbed5. The local schedule-summary UI changes remain uncommitted and undeployed.
+
+
 ## ASSET:py-job 2026-12-04 → local_dashboard.py upgraded to full worker replica
 
 `local_dashboard.py` previously served only the two read-only feeds (`/api/jobs`, `/api/logs`) and returned 404 for all other worker endpoints. The file was rewritten to replicate every endpoint the Cloudflare Worker exposes, using the signed-in `gh` CLI as the auth layer instead of OAuth sessions.
