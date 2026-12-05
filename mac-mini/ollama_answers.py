@@ -50,10 +50,18 @@ def _select(question, serialized, choices):
     profile = json.loads(serialized)
     presets = {f"p{i}": {"source": key, "value": value}
                for i, (key, value) in enumerate(preset_bank(profile).items())}
+    if not question.strip() or question == "Unanswered radio question":
+        return {"reason": "Question text could not be extracted"}
+    if choices and (any(not isinstance(c, str) or not c.strip() for c in choices)
+                    or len(set(choices)) != len(choices)):
+        return {"reason": "Choices are empty or duplicated; inspect form extraction"}
+    schema = json.loads(json.dumps(SCHEMA))
+    schema["properties"]["preset_key"]["enum"] = [None, *presets]
+    schema["properties"]["selected_option"]["enum"] = [None, *choices]
     payload = {
         "model": MODEL,
         "stream": False,
-        "format": SCHEMA,
+        "format": schema,
         "options": {"temperature": 0, "num_ctx": 16384},
         "messages": [
             {"role": "system", "content": (
@@ -80,15 +88,22 @@ def _select(question, serialized, choices):
             result = json.loads(json.load(response)["message"]["content"])
         if not isinstance(result, dict):
             return {"reason": "Ollama returned an invalid response"}
+        if set(result) != set(SCHEMA["required"]) or type(result.get("needs_review")) is not bool or not isinstance(result.get("reason"), str):
+            return {"reason": "Ollama response does not match the required JSON contract"}
+        if not result["reason"].strip():
+            return {"reason": "Ollama supplied no supporting reason"}
         if result.get("needs_review") is not False:
             return {"reason": str(result.get("reason") or "Preset information is insufficient")[:180]}
         key = result.get("preset_key")
         if not isinstance(key, str) or key not in presets:
-            return {}
+            return {"reason": "Ollama selected an unknown preset ID"}
         option = result.get("selected_option")
         if choices:
             if not isinstance(option, str) or option not in choices:
-                return {}
+                return {"reason": "Ollama selected an unavailable option"}
+            if str(presets[key]["value"]).casefold() in ("yes", "no") and option.casefold() in ("yes", "no"):
+                if str(presets[key]["value"]).casefold() != option.casefold():
+                    return {"reason": "Option contradicts the selected preset answer"}
             return {"selected_option": option, "preset_key": key}
         if option is not None:
             return {}
