@@ -31,13 +31,19 @@ prefill:
   "cover letter":                                "I am a motivated IT support professional currently completing a Bachelor of Computer and Information Sciences at AUT. I have hands-on experience in service desk support, enterprise systems, and full-stack development, and I am genuinely enthusiastic about helping users and solving technical problems. I am a fast learner with strong communication skills and I am confident I would add value to your team."
   "linkedin | linkedin profile | linkedin url":  "https://www.linkedin.com/in/jayreck/"
 
-  "full name | your full name": "Jay Reck"
+  "full name | your full name | legal name": "Jay Reck"
   "email | email address": "md.repo.jay@gmail.com"
   "university | institution | educational institution": "Auckland University of Technology"
   "qualification | qualification name": "Bachelor of Computer and Information Sciences"
   "field of study | majors": "Software Development and Networks & Cybersecurity"
   "graduation year | expected graduation year": "2026"
   "github | github profile": "https://github.com/jayreck996"
+
+  "first name | given name": "Jay"
+  "last name | family name | surname": "Reck"
+  "country of residence | current country | country you live in": "New Zealand"
+  "region | current region": "Auckland"
+  "education start year": "2023"
 
   # Current employment
   "current company | current employer":          "Transputec"
@@ -70,7 +76,6 @@ screening_answers:
   "email address":  "md.repo.jay@gmail.com"
 
   # Work authorisation — specific selects first, then general text answers
-  "right to work in australia":                  "I hold New Zealand Permanent Residency"
   "work status in new zealand | current work status in new zealand": "I hold New Zealand Permanent Residency."
   "visa status":                                 "New Zealand Permanent Resident"
   "authorized to work | legally authorized | work authorization": "Yes"
@@ -80,7 +85,7 @@ screening_answers:
   "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa": "No"
 
   # Availability
-  "notice period":                               "Immediately"
+  "notice period | what is your notice period | how much notice do you need to give | when can you start | earliest start date | availability to start":                               "Immediately"
   "start date":                                  "Immediately"
   "start immediately | fill this position urgently": "Yes"
   "willing to relocate":                         "Yes"
@@ -124,6 +129,14 @@ screening_answers:
   "pronouns":                                    "He/Him"
   "māori or pasifika":                           "No"
   "gender":                                      "I prefer not to say"
+
+  # CV-supported descriptions; durations require separate confirmation.
+  "describe your technical skills | technical skills summary": "Windows Server, IIS, PM2, AWS, Cloudflare, Microsoft 365, SharePoint, Zoho, Google Workspace, PostgreSQL, MySQL, Redis, TypeScript, JavaScript, Java and Python."
+  "describe your current responsibilities": "HR systems and AI development at Transputec, including recruitment portal development, production deployment and onboarding automation."
+  "describe your infrastructure experience": "Production Windows Server deployments using IIS, PM2 and MySQL, plus a self-hosted macOS stack using PostgreSQL, Redis and Cloudflare Tunnel."
+  "describe your automation experience": "Zoho Deluge, Microsoft Graph and SharePoint integrations, Google Workspace automation, shell scripting and GitHub Actions."
+  "ccna training completed | completed ccna training": "Yes"
+  "ccna training course": "Cisco CCNA 200-301 training, Coursera/Packt, completed 2026."
 
   # Background / compliance
   "background check":  "Yes"
