@@ -44,7 +44,7 @@ jobs:
           python-version: "3.x"
 
       - name: Install pyyaml
-        run: pip install pyyaml -q
+        run: pip install pyyaml 'PyJWT[crypto]' -q
 
       - name: Load pipeline config
         id: cfg
@@ -90,7 +90,8 @@ jobs:
         env:
           PULL_LOG: LOG/PY-JOB/PULL.log
           PULL_REPORT_URL: https://py-job.jayreck996.workers.dev/api/pull-log/report
-          PULL_GITHUB_TOKEN: ${{ steps.data_token.outputs.token }}
+          PULL_APP_ID: ${{ vars.DATA_APP_ID }}
+          PULL_APP_PRIVATE_KEY: ${{ secrets.DATA_APP_PRIVATE_KEY }}
           STATUS_REPORT_TOKEN: ${{ secrets.STATUS_REPORT_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/pull_log.py reset --workflow pending
@@ -110,7 +111,8 @@ jobs:
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
           PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
-          PULL_GITHUB_TOKEN:      ${{ steps.data_token.outputs.token }}
+          PULL_APP_ID:            ${{ vars.DATA_APP_ID }}
+          PULL_APP_PRIVATE_KEY:   ${{ secrets.DATA_APP_PRIVATE_KEY }}
           PULL_WORKFLOW:           pending
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
