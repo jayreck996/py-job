@@ -25,7 +25,7 @@ def label(control):
       const refs = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)
         .map(id => document.getElementById(id)?.textContent || '').join(' ');
       return ([...(e.labels || [])].map(l => { const copy=l.cloneNode(true); copy.querySelectorAll('select,input,textarea').forEach(n=>n.remove()); return copy.textContent.trim(); }).join(' ') ||
-        e.getAttribute('aria-label') || refs || e.getAttribute('placeholder') ||
+        e.getAttribute('aria-label') || refs || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('autocomplete') ||
         e.name || e.type || 'Unlabelled field').trim();
     }""")
 
@@ -55,7 +55,7 @@ def configured_value(question, kind, profile, phone, lookup):
     return None
 
 
-def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
+def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
     issues = []
     # Existing uploaded CV selections remain untouched.
     resume = modal.query_selector("[componentkey='easyApplyUploadedResumeRef']")
@@ -152,3 +152,50 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
         if error.is_visible() and error.inner_text().strip():
             issues.append(error.inner_text().strip())
     return list(dict.fromkeys(issues))
+
+
+def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
+    """Rescan conditional fields until the form structure stops changing."""
+    issues = []
+    for _ in range(4):
+        before = modal.evaluate("e => e.innerHTML")
+        issues = _fill_fields_once(modal, page, profile, phone, lookup, resume_path)
+        for control in modal.query_selector_all('[role="combobox"]:not(input):not(select),[role="radio"]:not(input),[role="checkbox"]:not(input)'):
+            if not control.is_visible() or control.get_attribute('aria-disabled') == 'true':
+                continue
+            role = control.get_attribute('role')
+            if role == 'combobox':
+                if control.get_attribute('data-pyjob-filled') == 'true':
+                    continue
+                question = label(control)
+                answer = lookup(question, profile)
+                if answer is None:
+                    if required(control):
+                        issues.append(f'{question}: missing configured value')
+                    continue
+                control.click()
+                page.wait_for_timeout(300)
+                list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
+                options = page.locator('[id=' + json.dumps(list_id) + '] [role="option"]').element_handles() if list_id else modal.query_selector_all('[role="option"]')
+                options = [option for option in options if option.is_visible() and option.get_attribute('aria-disabled') != 'true']
+                index = matching_option(answer, [option.inner_text() for option in options])
+                if index is None:
+                    issues.append(f'{question}: no unique matching option')
+                    page.keyboard.press('Escape')
+                else:
+                    options[index].click()
+                    control.evaluate("e => e.setAttribute('data-pyjob-filled','true')")
+            elif control.get_attribute('aria-checked') != 'true':
+                group = control.evaluate_handle("e => e.closest('[role=radiogroup],[role=group],fieldset')")
+                element = group.as_element()
+                question = label(element) if element else label(control)
+                answer = lookup(question, profile)
+                option = label(control)
+                if answer is not None and (words(answer) == words(option) or role == 'checkbox' and words(answer) in ({'yes'}, {'true'})):
+                    control.click()
+                elif required(control) or element and required(element):
+                    issues.append(f'{question}: requires a configured answer')
+        page.wait_for_timeout(150)
+        if modal.evaluate("e => e.innerHTML") == before:
+            return list(dict.fromkeys(issues))
+    return list(dict.fromkeys(issues + ['Form kept changing; review newly revealed fields']))

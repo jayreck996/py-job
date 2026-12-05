@@ -61,6 +61,19 @@ class BrowserFieldTests(unittest.TestCase):
         self.page.set_content('<dialog open>' + html + '</dialog>')
         return fill_fields(self.page.query_selector('dialog'), self.page, profile or {}, phone, keyword_match)
 
+    def test_conditional_field_is_rescanned(self):
+        issues = self.fill("""<label>Phone<input type="tel" onchange="document.getElementById('extra').hidden=false"></label>
+          <div id="extra" hidden><label>Email<input type="email" required></label></div>""",
+          {'email': 'test@example.com'}, phone='0215551234')
+        self.assertEqual(issues, [])
+        self.assertEqual(self.page.locator('input[type=email]').input_value(), 'test@example.com')
+
+    def test_custom_dropdown(self):
+        issues = self.fill("""<button role="combobox" aria-label="Experience" aria-required="true" aria-controls="choices" onclick="document.getElementById('choices').hidden=false">Choose</button>
+          <div id="choices" hidden><div role="option" onclick="this.parentElement.hidden=true">2 years</div></div>""",
+          {'prefill': {'experience': '2 years'}})
+        self.assertEqual(issues, [])
+
     def test_single_page_phone_and_existing_cv(self):
         issues = self.fill('''<label for="_r_20_">Phone*</label><input id="_r_20_" type="tel" required>
           <div componentkey="easyApplyUploadedResumeRef"><input type="radio" name="cv" checked></div>''', phone='0215551234')
