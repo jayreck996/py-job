@@ -114,6 +114,9 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                 if list_id:
                     suggestions = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles()
                 suggestions = [s for s in suggestions if s.is_visible()]
+                if not suggestions and words(question) & {'city', 'location'}:
+                    suggestions = page.get_by_text(profile.get('location', answer), exact=True).element_handles()
+                    suggestions = [s for s in suggestions if s.is_visible()]
                 index = matching_option(answer, [s.inner_text() for s in suggestions])
                 if index is None and words(question) & {'city', 'location'}:
                     index = matching_option(profile.get('location', ''), [s.inner_text() for s in suggestions])
