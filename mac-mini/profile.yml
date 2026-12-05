@@ -7,7 +7,7 @@ name:  Jay Reck
 email: md.repo.jay@gmail.com
 location: Auckland, New Zealand
 
-# Used by apply_linkedin_job.py as context when Claude answers unusual free-text questions.
+# Used by apply_linkedin_job.py as context when Claude/Ollama answers unusual questions.
 summary: >
   IT support and full-stack development intern with hands-on experience in service desk,
   enterprise systems (IIS, PM2, Windows Server), and software development (Node.js, React,
@@ -20,125 +20,223 @@ education:
 
 
 # ── Prefill ───────────────────────────────────────────────────────────────────
-# Standard identity/contact fields that appear on most Easy Apply forms.
-# Checked before screening_answers. Empty string ("") = optional field,
-# leave blank without triggering needs-review.
+# Standard identity/contact fields. Empty string ("") = optional, leave blank.
 prefill:
 
-  # Profile identity
   "headline":                                    "IT Support & Full-Stack Dev | AUT BCIS Student"
   "summary | about":                             "IT support and full-stack development intern with hands-on experience in service desk, enterprise systems, and software development (Node.js, React, Java). Completing a Bachelor of Computer and Information Sciences at AUT."
   "cover letter":                                "I am a motivated IT support professional currently completing a Bachelor of Computer and Information Sciences at AUT. I have hands-on experience in service desk support, enterprise systems, and full-stack development, and I am genuinely enthusiastic about helping users and solving technical problems. I am a fast learner with strong communication skills and I am confident I would add value to your team."
   "linkedin | linkedin profile | linkedin url":  "https://www.linkedin.com/in/jayreck/"
+  "github | github profile | github url":        "https://github.com/jayreck996"
+  "portfolio | personal website | website url":  "https://github.com/jayreck996"
 
-  "full name | your full name | legal name": "Jay Reck"
-  "email | email address": "md.repo.jay@gmail.com"
-  "university | institution | educational institution": "Auckland University of Technology"
-  "qualification | qualification name": "Bachelor of Computer and Information Sciences"
-  "field of study | majors": "Software Development and Networks & Cybersecurity"
-  "graduation year | expected graduation year": "2026"
-  "github | github profile": "https://github.com/jayreck996"
+  "full name | your full name | legal name | full legal name": "Jay Reck"
+  "first name | given name | forename":          "Jay"
+  "last name | family name | surname | second name": "Reck"
+  "email | email address | your email":          "md.repo.jay@gmail.com"
 
-  "first name | given name": "Jay"
-  "last name | family name | surname": "Reck"
-  "country of residence | current country | country you live in": "New Zealand"
-  "region | current region": "Auckland"
-  "education start year": "2023"
+  "university | institution | educational institution | school name | college name": "Auckland University of Technology"
+  "qualification | qualification name | degree name": "Bachelor of Computer and Information Sciences"
+  "field of study | majors | area of study | subject | discipline": "Software Development and Networks & Cybersecurity"
+  "graduation year | expected graduation year | year of graduation | completing year": "2026"
+  "education start year | study start year | year commenced":  "2023"
 
-  # Current employment
-  "current company | current employer":          "Transputec"
-  "current title | current role | current position | current job title": "HR Systems & AI Intern"
+  "current company | current employer | employer name | company name": "Transputec"
+  "current title | current role | current position | current job title | job title": "HR Systems & AI Intern"
 
-  # Referral
-  "how did you hear | how did you find | how did you learn about": "LinkedIn"
+  "how did you hear | how did you find | how did you learn about | source of application | application source": "LinkedIn"
 
-  # Location — required on Contact Information page; must always be filled
-  "city or location | enter city | current city | city, state | current location | your city | your location | city name": "Auckland"
+  "country of residence | current country | country you live in | country | country of domicile": "New Zealand"
+  "region | current region | state | province":  "Auckland"
+  "city or location | enter city | current city | city, state | current location | your city | your location | city name | town": "Auckland"
 
-  # Optional fields — explicitly blank so the bot skips without blocking
   "photo":            ""
   "further comments": ""
-  "additional information | anything else": ""
-
+  "additional information | anything else | other information | additional comments": ""
 
 
 # ── Autocomplete fields ───────────────────────────────────────────────────────
-# Key aliases listed here trigger typeahead handling (type + pick first suggestion)
-# instead of a plain fill. Must match the same alias used in prefill or screening_answers.
 autocomplete:
-  - "city or location | enter city | current city | city, state | current location | your city | your location | city name"
+  - "city or location | enter city | current city | city, state | current location | your city | your location | city name | town"
+
 
 # ── Screening answers ─────────────────────────────────────────────────────────
 # Employer-specific Q&A. Checked after prefill.
+# Ollama/Claude picks the best available option using these as the target answer.
 screening_answers:
 
-  # Contact
-  "email address":  "md.repo.jay@gmail.com"
+  # ── Contact ──────────────────────────────────────────────────────────────────
+  "email address | your email | contact email":  "md.repo.jay@gmail.com"
 
-  # Work authorisation — specific selects first, then general text answers
-  "work status in new zealand | current work status in new zealand": "I hold New Zealand Permanent Residency."
-  "visa status":                                 "New Zealand Permanent Resident"
-  "authorized to work | legally authorized | work authorization": "Yes"
-  "right to work | legal right to work":         "Yes"
-  "currently based in new zealand | are you currently in new zealand | are you currently located in new zealand | do you currently live in new zealand":              "Yes"
-  "do you currently hold the legal right":       "Yes"
-  "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa": "No"
+  # ── Work authorisation ───────────────────────────────────────────────────────
+  # NZ-specific — most specific first
+  "nz permanent resident | new zealand permanent resident | nz pr | nz residency | hold new zealand residency | nz permanent residency": "Yes"
+  "nz citizen | new zealand citizen | are you a new zealand citizen | nz citizenship | citizen of new zealand": "No"
+  "right to work in new zealand | eligible to work in new zealand | nz work rights | work rights in new zealand | authorised to work in new zealand | authorized to work in new zealand": "Yes"
+  "immigration status | residency status | current immigration status | migration status": "New Zealand Permanent Resident"
+  "work status in new zealand | current work status in new zealand | employment eligibility new zealand": "I hold New Zealand Permanent Residency."
+  "visa status | current visa | visa type | visa category":  "New Zealand Permanent Resident"
+  "open work visa | open visa | open work permit | unrestricted work visa": "Yes"
 
-  # Availability
-  "notice period | what is your notice period | how much notice do you need to give | when can you start | earliest start date | availability to start":                               "Immediately"
-  "start date":                                  "Immediately"
-  "start immediately | fill this position urgently": "Yes"
-  "willing to relocate":                         "Yes"
-  "full time":  "Yes"
-  "part time":  "Yes"
-  "shift work": "Yes"
-  "weekend":    "Yes"
-  "overtime":   "Yes"
-  "comfortable commuting":                       "Yes"
+  # General authorisation
+  "authorized to work | legally authorized | work authorization | legally eligible to work | eligibility to work": "Yes"
+  "right to work | legal right to work | work rights | work entitlement": "Yes"
+  "do you currently hold the legal right | hold the right to work | hold a right to work": "Yes"
+  "currently based in new zealand | are you currently in new zealand | are you currently located in new zealand | do you currently live in new zealand | residing in new zealand": "Yes"
 
-  # Salary — order matters: more specific keys first
-  "salary expectation currency":                 "GBP"
-  "salary expectation range | expectation range (gross": "20 000 - 29 000"
-  "salary expectation | expected salary | desired salary": "65000"
-  "current salary":                              "Not applicable"
-  "any further comments on the expected package | further comments on the expected package": ""
+  # Sponsorship
+  "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa | need sponsorship | employer sponsorship | work visa sponsorship": "No"
+  "require work permit | need a work permit | work permit required": "No"
 
-  # Experience / tools
-  "years of experience | years experience":      "2"
-  "years of professional working experience | professional working experience": "2-5 years"
-  "microsoft office | office 365 | microsoft powerpoint | microsoft word | microsoft excel | microsoft teams": "2"
-  "help desk experience | it support experience": "Yes"
-  "ticketing system":                            "Yes"
-  "customer service":                            "Yes"
-  "troubleshoot":                                "Yes"
+  # ── Availability & schedule ───────────────────────────────────────────────────
+  "notice period | what is your notice period | how much notice | length of notice | notice required | current notice period | serving notice": "Immediately"
+  "when can you start | start date | earliest start | available from | available to start | availability to start | commencement date | joining date": "Immediately"
+  "start immediately | fill this position urgently | available immediately | can you start immediately | available to commence immediately | immediate start": "Yes"
+  "willing to relocate | open to relocation | relocate for the role | relocate if required | prepared to relocate": "Yes"
+  "full time | full-time | are you available full time | full time position": "Yes"
+  "part time | part-time | are you available part time": "Yes"
+  "shift work | shift-based | rotating shift | rotating roster | shift pattern": "Yes"
+  "weekend | weekends | work weekends | available on weekends | weekend work | saturday | sunday": "Yes"
+  "overtime | work overtime | willing to work overtime | prepared to work overtime | additional hours": "Yes"
+  "comfortable commuting | able to commute | commute to office | daily commute": "Yes"
+  "public holiday | work on public holidays | available on public holidays | statutory holiday | bank holiday": "Yes"
+  "on call | on-call | available on call | on-call availability | standby": "Yes"
+  "flexible hours | flexible working hours | flexible schedule | flexible working arrangements": "Yes"
+  "night shift | evening shift | late shift | work nights | night work": "Yes"
+  "casual | casual work | casual basis | casual employment | casual hours": "Yes"
 
-  # Education
-  "highest level of education | degree":         "Bachelor's Degree"
-  "bachelor":                                    "Yes"
-  "currently enrolled":                          "Yes"
-  "gpa":                                         "Not applicable"
+  # ── Salary & compensation ─────────────────────────────────────────────────────
+  "salary expectation currency | preferred currency | currency of salary": "GBP"
+  "salary expectation range | expectation range (gross | salary band | pay band": "20 000 - 29 000"
+  "nzd | new zealand dollar | nz dollar | salary in nzd | nz salary | pay in nzd": "65000"
+  "sgd | singapore dollar | salary in sgd | sg salary": "60000"
+  "salary expectation | expected salary | desired salary | salary requirement | target salary | preferred salary | salary expectations | what salary": "65000"
+  "annual salary | annual compensation | annual remuneration | total annual | yearly salary | per annum | p.a.": "65000"
+  "salary range | pay range | compensation range | remuneration range": "60000 - 70000"
+  "hourly rate | hourly pay | hourly wage | per hour | rate per hour | hourly remuneration | hourly pay rate": "35"
+  "day rate | daily rate | contract rate | contractor rate": "280"
+  "current salary | current remuneration | current compensation | current package | current earnings": "Not applicable"
+  "minimum salary | minimum acceptable | minimum pay | lowest salary | floor salary": "55000"
+  "any further comments on the expected package | further comments on the expected package | package comments": ""
 
-  # Employment status
-  "currently employed":                          "Yes"
+  # ── Location & travel ─────────────────────────────────────────────────────────
+  "willing to travel | travel required | comfortable travelling | comfortable with travel | travel to client | travel between sites | travel to multiple sites | prepared to travel": "Yes"
+  "travel percentage | how much travel | percentage of travel | percentage of time travelling | amount of travel": "25"
+  "comfortable working on-site | comfortable with on-site | on site work | onsite work | work on-site | work on site | office based | work in office": "Yes"
+  "hybrid | hybrid work | hybrid working | comfortable with hybrid | hybrid arrangement": "Yes"
+  "remote work | remote working | work remotely | work from home | wfh | fully remote": "Yes"
+  "based in auckland | located in auckland | living in auckland | reside in auckland": "Yes"
 
-  # Language
-  "proficiency in english | english proficiency": "Native or bilingual"
+  # ── Driver's licence ──────────────────────────────────────────────────────────
+  "driver's licence | driver's license | drivers licence | drivers license | hold a valid driver | current driver | full driver | have a driver | driving licence | driving license | hold a driving licence | valid driver's licence": "Yes"
+  "own vehicle | own car | own transport | own a car | access to a vehicle | access to a car | access to own transport | reliable transport | personal vehicle": "Yes"
+  "class 1 licence | class 1 license | full nz licence | full nz driver | full new zealand license": "Yes"
 
-  # DEI / accessibility
-  "perform at your best | equal opportunit":     "No adjustments required."
-  "pronouns":                                    "He/Him"
-  "māori or pasifika":                           "No"
-  "gender":                                      "I prefer not to say"
+  # ── Experience: general ───────────────────────────────────────────────────────
+  "total years of experience | total work experience | total professional experience | how many years have you worked | overall experience | total experience | how long have you been working": "2"
+  "years of experience | years experience | how many years of experience | number of years experience | years of relevant experience | years of work experience": "2"
+  "years of professional working experience | professional working experience | professional experience": "2"
+  "months of experience | number of months experience": "24"
 
-  # CV-supported descriptions; durations require separate confirmation.
-  "describe your technical skills | technical skills summary": "Windows Server, IIS, PM2, AWS, Cloudflare, Microsoft 365, SharePoint, Zoho, Google Workspace, PostgreSQL, MySQL, Redis, TypeScript, JavaScript, Java and Python."
-  "describe your current responsibilities": "HR systems and AI development at Transputec, including recruitment portal development, production deployment and onboarding automation."
-  "describe your infrastructure experience": "Production Windows Server deployments using IIS, PM2 and MySQL, plus a self-hosted macOS stack using PostgreSQL, Redis and Cloudflare Tunnel."
-  "describe your automation experience": "Zoho Deluge, Microsoft Graph and SharePoint integrations, Google Workspace automation, shell scripting and GitHub Actions."
+  # ── Experience: IT & service desk ────────────────────────────────────────────
+  "years in it | years of it experience | experience in information technology | it experience years | years working in it | years of it support": "2"
+  "years of experience in service desk | service desk experience | years in service desk | service desk years | how long in service desk": "2"
+  "years of experience in it support | it support experience years | years of it support experience | years providing it support": "2"
+  "help desk experience | it support experience | helpdesk experience | have you worked in a help desk | have you worked in a helpdesk": "Yes"
+  "years of experience as field service | field service experience | years as field service engineer | field service engineer experience | years in field service | field service years": "2"
+  "l1 | l2 | l3 | level 1 | level 2 | level 3 | tier 1 | tier 2 | tier 3": "Yes"
+
+  # ── Experience: specific technologies ────────────────────────────────────────
+  "years of experience with windows | windows experience | years using windows | windows support experience | microsoft windows experience | experience with windows": "2"
+  "years of experience with active directory | active directory experience | ad experience | experience with active directory | years using active directory | azure active directory | azure ad | entra id": "2"
+  "years of experience with office 365 | o365 experience | microsoft 365 experience | office 365 years | m365 | microsoft 365 | experience with office 365": "2"
+  "years of experience with azure | azure experience | microsoft azure | azure cloud | experience with azure | years using azure": "1"
+  "years of experience with aws | aws experience | amazon web services | experience with aws | years using aws": "1"
+  "years of experience with networking | networking experience | network support experience | network troubleshooting | tcp/ip | dns | dhcp | vpn experience": "2"
+  "years of experience with hardware | hardware support experience | desktop support experience | pc support | laptop support | hardware troubleshooting | peripheral support": "2"
+  "years of experience with sql | sql experience | database experience | experience with sql | years using sql": "2"
+  "years of experience with powershell | powershell scripting | powershell experience | experience with powershell": "1"
+  "years of experience with python | python experience | experience with python": "2"
+  "years of experience with javascript | javascript experience | experience with javascript | js experience": "2"
+  "experience with sharepoint | sharepoint experience | years using sharepoint | microsoft sharepoint": "Yes"
+  "experience with intune | intune | microsoft intune | endpoint management | mobile device management | mdm": "Yes"
+
+  # ── Skills: tools & platforms ─────────────────────────────────────────────────
+  "microsoft office | office 365 | microsoft powerpoint | microsoft word | microsoft excel | microsoft teams | office suite | ms office": "2"
+  "ticketing system | ticket system | itsm tool | service management tool | itsm platform | have you used a ticketing": "Yes"
+  "jira | zendesk | servicenow | freshdesk | manage engine | manageengine | remedy | topdesk | cherwell | freshservice": "Yes"
+  "remote support | remote desktop | remote access tools | rdp | teamviewer | anydesk | bomgar | logmein | screenconnect | remote desktop protocol": "Yes"
+  "troubleshoot | troubleshooting | diagnose | diagnose and resolve | fault finding | fault diagnosis": "Yes"
+  "customer service | customer support | customer facing | dealing with customers | working with customers | client service | client facing": "Yes"
+
+  # ── Education ────────────────────────────────────────────────────────────────
+  "highest level of education | level of education | education level | highest qualification | highest academic qualification | highest degree | educational background": "Bachelor's Degree"
+  "bachelor | bachelor's degree | have a bachelor | undergraduate degree | hold a bachelor | bachelor degree": "Yes"
+  "currently enrolled | currently studying | currently a student | are you a student | student status | study status | are you currently studying": "Yes"
+  "recent graduate | are you a recent graduate | newly graduated | graduate | did you recently graduate": "Yes"
+  "gpa | grade point average | academic grade | academic result": "Not applicable"
+  "postgraduate | postgrad | master's | masters degree | phd | doctorate": "No"
+
+  # ── Employment status ─────────────────────────────────────────────────────────
+  "currently employed | are you currently employed | current employment status | employment status | are you working | currently working": "Yes"
+  "previously worked | worked at this company before | former employee | have you previously been employed here | have you worked for us before | previous employment with us": "No"
+  "conflict of interest | any conflict of interest | potential conflict": "No"
+  "non-compete | restrictive covenant | restraint of trade | non-compete agreement | bound by a non-compete": "No"
+  "references available | can you provide references | reference check | are references available | do you have references": "Yes"
+  "gaps in employment | employment gap | explain any gaps | period not working | career gap": "Full-time study at AUT"
+
+  # ── Language ─────────────────────────────────────────────────────────────────
+  "proficiency in english | english proficiency | english language | english speaking | fluent in english | english fluency | level of english | english communication": "Native or bilingual"
+  "other languages | second language | speak any other language | additional language": "No"
+
+  # ── Certifications ────────────────────────────────────────────────────────────
+  "itil | itil foundation | itil certification | itil certified | itil qualified | hold an itil": "No"
+  "comptia a+ | a+ certification | comptia a plus | hold comptia": "No"
+  "comptia network+ | network+ certification | network plus": "No"
+  "comptia security+ | security+ certification | security plus": "No"
+  "microsoft certified | microsoft certification | ms certification | mcp | msce | mcsa": "No"
+  "cisco | cisco certification | ccna | ccnp | cisco certified": "CCNA 200-301 training completed 2026"
   "ccna training completed | completed ccna training": "Yes"
   "ccna training course": "Cisco CCNA 200-301 training, Coursera/Packt, completed 2026."
+  "aws certified | aws certification | amazon certification | aws cloud practitioner": "No"
+  "azure certified | azure certification | az-900 | az900 | az-104 | azure fundamentals": "No"
+  "google cloud | gcp certification | google certified": "No"
 
-  # Background / compliance
-  "background check":  "Yes"
-  "drug test":         "Yes"
-  "criminal record":   "No"
+  # ── Physical & on-site ────────────────────────────────────────────────────────
+  "comfortable lifting | able to lift | manual handling | physical requirements | physically capable | lift equipment | lifting heavy": "Yes"
+  "standing for long periods | on your feet | prolonged standing | able to stand | physically active role": "Yes"
+  "comfortable working on client sites | work at client sites | travel to client sites | work at multiple sites": "Yes"
+  "this role requires to be working from client office | work from client office | client office | client premises": "Yes"
+  "comfortable with onsite field support | field support | on-site field": "Yes"
+
+  # ── Background & compliance ───────────────────────────────────────────────────
+  "background check | criminal background check | police check | criminal history check | police clearance | ministry of justice check": "Yes"
+  "drug test | drug testing | substance test | pre-employment drug test | drug screen": "Yes"
+  "criminal record | criminal conviction | criminal history | have a criminal record | any criminal convictions | convicted of a crime": "No"
+  "security clearance | nz security clearance | government clearance | baseline clearance | secret clearance | hold a security clearance | have security clearance": "No"
+  "willing to obtain security clearance | prepared to obtain clearance | able to obtain clearance | apply for security clearance": "Yes"
+  "credit check | financial background check | credit history": "Yes"
+  "working with children check | wwc | police vetting | vulnerable persons": "Yes"
+
+  # ── Age & legal ───────────────────────────────────────────────────────────────
+  "are you 18 | over 18 | at least 18 years | 18 years or older | legal working age | minimum working age | are you of legal working age": "Yes"
+  "proof of age | age verification | confirm you are 18 | confirm age": "Yes"
+
+  # ── DEI & accessibility ───────────────────────────────────────────────────────
+  "perform at your best | equal opportunit | reasonable adjustment | workplace adjustment | need any adjustments": "No adjustments required."
+  "pronouns | preferred pronouns | your pronouns": "He/Him"
+  "māori or pasifika | maori or pasifika | māori | maori | pasifika | pacific island": "No"
+  "gender | gender identity | identify as": "I prefer not to say"
+  "ethnicity | ethnic group | ethnic background | ethnic origin | race": "I prefer not to say"
+  "disability | do you have a disability | disability status | person with a disability | living with a disability": "I prefer not to say"
+  "veteran | military service | armed forces | served in the military | ex-military | ex-service": "No"
+  "indigenous | aboriginal | first nations | native american | first peoples": "No"
+
+  # ── Free-text descriptions ────────────────────────────────────────────────────
+  "describe your technical skills | technical skills summary | list your technical skills | key technical skills": "Windows Server, IIS, PM2, AWS, Cloudflare, Microsoft 365, SharePoint, Zoho, Google Workspace, PostgreSQL, MySQL, Redis, TypeScript, JavaScript, Java and Python."
+  "describe your current responsibilities | current role responsibilities | what do you do in your current role": "HR systems and AI development at Transputec, including recruitment portal development, production deployment and onboarding automation."
+  "describe your infrastructure experience | infrastructure background | infrastructure skills": "Production Windows Server deployments using IIS, PM2 and MySQL, plus a self-hosted macOS stack using PostgreSQL, Redis and Cloudflare Tunnel."
+  "describe your automation experience | automation skills | automation background": "Zoho Deluge, Microsoft Graph and SharePoint integrations, Google Workspace automation, shell scripting and GitHub Actions."
+  "why are you interested | why do you want to work | why this role | motivation for applying | why apply": "I am passionate about IT support and solving technical problems for users, and I am looking for an opportunity to apply my hands-on experience in a professional environment while continuing to grow."
+  "what makes you a good fit | why should we hire you | what can you bring | value you bring | what do you offer": "I bring hands-on service desk and development experience, strong troubleshooting skills, and genuine enthusiasm for helping users. I am a quick learner, comfortable with enterprise tools, and currently completing a BCIS at AUT."
+  "tell us about yourself | about you | brief introduction | introduce yourself | personal statement": "IT support professional and full-stack development intern completing a Bachelor of Computer and Information Sciences at AUT. Experienced in service desk, enterprise systems and software development."
