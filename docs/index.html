@@ -68,6 +68,28 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
+    .schedule-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; }
+    .schedule-panel summary { cursor: pointer; padding: 16px 20px; font-size: 16px; font-weight: 600; }
+    .schedule-panel summary span { color: var(--c-accent); }
+    .schedule-content { padding: 0 20px 16px; }
+    .schedule-note { color: var(--c-muted); font-size: 14px; margin-bottom: 12px; }
+    .schedule-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+    .schedule-item { border: 1px solid var(--c-border); border-radius: 6px; padding: 12px; font-size: 14px; overflow-wrap: anywhere; }
+    .schedule-item strong, .schedule-item span { display: block; margin-bottom: 5px; }
+    .schedule-item span { color: var(--c-muted); }
+    .application-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; padding: 16px 20px; }
+    .application-panel h2 { font-size: 16px; margin-bottom: 8px; }
+    .application-summary { color: var(--c-muted); font-size: 14px; margin-bottom: 12px; }
+    .application-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
+    .application-item { border: 1px solid var(--c-border); border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+    .application-item strong, .application-item span { display: block; }
+    .application-item span { color: var(--c-muted); margin-top: 4px; }
+    .pull-log { border-top: 1px solid var(--c-border); margin-top: 14px; padding-top: 12px; }
+    .pull-log h3 { font-size: 14px; margin-bottom: 8px; }
+    .pull-log-list { display: grid; gap: 6px; }
+    .pull-log-item { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--c-muted); }
+    .pull-log-item strong { color: var(--c-text); }
+
     .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
     .stat-card {
       background: var(--c-surface);
@@ -263,6 +285,22 @@
 </header>
 
 <div class="container">
+  <section class="application-panel" aria-labelledby="application-heading">
+    <h2 id="application-heading">Application queue <span id="application-count" role="status">Loading…</span></h2>
+    <p class="application-summary" id="application-summary">Checking pending jobs and application run status…</p>
+    <div class="application-list" id="application-list"></div>
+    <div class="pull-log" aria-labelledby="pull-log-heading">
+      <h3 id="pull-log-heading">Mac mini polling <span id="pull-count" role="status">Loading…</span></h3>
+      <div class="pull-log-list" id="pull-log-list"></div>
+    </div>
+  </section>
+  <details class="schedule-panel" open>
+    <summary>Schedules <span id="schedule-count" role="status">Loading…</span></summary>
+    <div class="schedule-content">
+      <p class="schedule-note">Configured in this dashboard version. GitHub may delay scheduled runs; disabled workflows will not run.</p>
+      <div class="schedule-list" id="schedule-list"></div>
+    </div>
+  </details>
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
       <div class="log-panel-header">
@@ -656,6 +694,94 @@
       });
   }
 
+  async function loadSchedules() {
+    const count = document.getElementById('schedule-count');
+    const list = document.getElementById('schedule-list');
+    try {
+      const response = await fetch('schedules.json', { cache: 'no-store' });
+      if (!response.ok) throw new Error('Schedule details unavailable');
+      const data = await response.json();
+      if (!Array.isArray(data.schedules)) throw new Error('Invalid schedule details');
+      count.textContent = `${data.schedules.length} configured`;
+      const labels = { 'scrape.yml': 'Scrape jobs', 'pending.yml': 'Apply pending', 'applied.yml': 'Verify applied', 'deploy-pages.yml': 'Deploy dashboard' };
+      list.innerHTML = data.schedules.map(schedule => {
+        const daily = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(schedule.cron);
+        const timing = daily
+          ? `Daily at ${daily[2].padStart(2, '0')}:${daily[1].padStart(2, '0')}`
+          : `Cron: ${schedule.cron}`;
+        return `<div class="schedule-item"><strong>${escapeHtml(labels[schedule.file] || schedule.workflow)}</strong><span>${escapeHtml(timing)}</span><span>${escapeHtml(schedule.timezone)}</span><code>${escapeHtml(schedule.cron)}</code></div>`;
+      }).join('');
+      if (!data.schedules.length) list.textContent = 'No schedules configured.';
+    } catch {
+      count.textContent = 'Unavailable';
+      list.textContent = 'Could not load schedule details. Refresh to try again.';
+    }
+  }
+
+  async function loadApplicationQueue() {
+    const count = document.getElementById('application-count');
+    const summary = document.getElementById('application-summary');
+    const list = document.getElementById('application-list');
+    try {
+      const [pendingRun, reviewRun, statusData] = await Promise.all([
+        api('/api/workflows?workflow=pending.yml'),
+        api('/api/workflows?workflow=review.yml'),
+        api('/api/application-status'),
+      ]);
+      const activeRuns = [pendingRun?.workflow_runs?.[0], reviewRun?.workflow_runs?.[0]]
+        .filter(run => run && (run.status === 'queued' || run.status === 'in_progress'));
+      const pendingJobs = jobs.filter(job => job.status === 'pending');
+      const reviewJobs = jobs.filter(job => job.status === 'needs-review');
+      const total = pendingJobs.length + reviewJobs.length;
+      const tracked = new Map((statusData.statuses || []).map(item => [String(item.job_id), item]));
+      const activeCount = [...tracked.values()].filter(item => ['queued', 'running'].includes(item.state) && Date.now() - item.updated_at < 180000).length;
+      count.textContent = activeCount ? `${activeCount} active · ${total} queued/review` : `${total} queued/review`;
+      summary.textContent = activeRuns.length
+        ? 'Application workflow running. Job status and elapsed time update while GitHub polls Mac mini.'
+        : 'No application workflow is running. Pending jobs will be picked up by the next run.';
+      const items = [
+        ...pendingJobs.map(job => ({ job, label: 'Pending' })),
+        ...reviewJobs.map(job => ({ job, label: 'Needs review' })),
+      ].map(item => ({ ...item, task: tracked.get(String(item.job.job_id)) }))
+        .sort((a, b) => Number(!!b.task) - Number(!!a.task))
+        .slice(0, 12);
+      const elapsed = task => {
+        const live = ['queued', 'running'].includes(task.state) && Date.now() - task.updated_at < 180000;
+        const end = live ? Date.now() : task.updated_at;
+        const seconds = Math.max(0, Math.floor((end - task.started_at) / 1000));
+        return seconds >= 3600 ? `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+      };
+      const stateLabel = { queued: 'Queued', running: 'Applying', applied: 'Applied', 'needs-review': 'Needs review', failed: 'Needs review' };
+      list.innerHTML = items.map(({ job, label, task }) =>
+        `<div class="application-item"><strong>${escapeHtml(job.title || 'Untitled job')}</strong><span>${escapeHtml(job.company || '')} · ${escapeHtml(task ? `${['queued', 'running'].includes(task.state) && Date.now() - task.updated_at >= 180000 ? 'No recent update' : stateLabel[task.state] || 'Updated'} · ${elapsed(task)}` : label)}</span></div>`
+      ).join('');
+      if (!items.length) list.textContent = 'No pending or review jobs.';
+      else if (total > items.length) list.insertAdjacentHTML('beforeend', `<div class="application-item">${total - items.length} more jobs in the queue</div>`);
+    } catch {
+      count.textContent = 'Unavailable';
+      summary.textContent = 'Could not load application queue status. Refresh to try again.';
+      list.textContent = '';
+    }
+  }
+
+  async function loadPullLog() {
+    const count = document.getElementById('pull-count');
+    const list = document.getElementById('pull-log-list');
+    try {
+      const data = await api('/api/pull-log');
+      const records = (data.records || []).slice(-8).reverse();
+      count.textContent = `${data.records?.length || 0} recent polls`;
+      list.innerHTML = records.map(record => {
+        const date = record.timestamp ? new Date(record.timestamp).toLocaleString('en-NZ', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : 'Time unavailable';
+        return `<div class="pull-log-item"><strong>${escapeHtml(record.state || 'unknown')}</strong><span>Job ${escapeHtml(record.job_id)}</span><span>${escapeHtml(record.elapsed_seconds)}s elapsed</span><span>Run ${escapeHtml(record.run_id)}</span><span>${escapeHtml(date)}</span></div>`;
+      }).join('');
+      if (!records.length) list.textContent = 'No Mac mini polls recorded yet.';
+    } catch {
+      count.textContent = 'Unavailable';
+      list.textContent = 'Could not load the Mac mini polling log.';
+    }
+  }
+
   function fetchJobsCSV() {
     return api('/api/jobs').then(data => data.text);
   }
@@ -663,9 +789,12 @@
   function loadData() {
     const btn = document.getElementById('refresh-btn');
     btn.classList.add('spinning');
+    loadSchedules();
     fetchJobsCSV()
       .then(text => {
         jobs = parseCSV(text);
+        loadApplicationQueue();
+        loadPullLog();
         document.getElementById('msg').style.display = 'none';
         const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
         if (newest) {
@@ -832,6 +961,8 @@
     document.getElementById('gate').style.display = 'none';
     document.getElementById('auth-action').style.display = '';
     loadData();
+    setInterval(loadApplicationQueue, 30000);
+    setInterval(loadPullLog, 30000);
     _syncButtonStates();
   }
 

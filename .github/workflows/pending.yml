@@ -86,6 +86,9 @@ jobs:
           path: ${{ steps.cfg.outputs.pdf_checkout_path }}
           token: ${{ github.token }}
 
+      - name: Initialize Mac mini polling log
+        run: mkdir -p LOG/PY-JOB && touch LOG/PY-JOB/PULL.log
+
       - name: Apply to pending jobs
         env:
           APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
@@ -97,6 +100,9 @@ jobs:
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           RESUME_PDF:              ${{ steps.cfg.outputs.resume_pdf }}
+          STATUS_REPORT_URL:       https://py-job.jayreck996.workers.dev/api/application-status/report
+          STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
+          PULL_LOG:                LOG/PY-JOB/PULL.log
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
@@ -119,3 +125,6 @@ jobs:
             "$checkout" \
             "chore(log): pending run $(date -u +%Y-%m-%d)" \
             "${log_rel#${checkout}/}"
+
+      - name: Publish Mac mini polling log
+        run: bash .github/scripts/publish-changes.sh LOG "chore(log): Mac mini polling $(date -u +%Y-%m-%d)" PY-JOB/PULL.log

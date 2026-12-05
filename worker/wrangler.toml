@@ -1,6 +1,7 @@
 name = "py-job"
 main = "src/index.js"
 compatibility_date = "2026-12-03"
+account_id = "4ad96b12176839ae1bd5f8c70ffba132"
 
 [[kv_namespaces]]
 binding = "SESSIONS"

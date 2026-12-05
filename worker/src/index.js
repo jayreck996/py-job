@@ -4,6 +4,7 @@ const FILES = {
 };
 const WORKFLOWS = new Set(["scrape.yml", "pending.yml", "applied.yml", "review.yml"]);
 const SESSION_TTL = 60 * 60 * 8;
+const APPLICATION_STATUS_TTL = 60 * 60 * 24;
 
 function cors(request, env) {
   const origin = request.headers.get("Origin");
@@ -141,6 +142,61 @@ async function getCsv(request, env, name) {
   }
 }
 
+async function getPullLog(request, env) {
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  const response = await githubRequest(session.accessToken, "/repos/jayreck996/LOG/contents/PY-JOB/PULL.log");
+  if (response.status === 404) return json(request, env, { records: [] });
+  if (!response.ok) return json(request, env, { error: `GitHub polling log read failed (${response.status}).` }, 502);
+  try {
+    const file = await response.json();
+    const records = decodeBase64(file.content).split(/\r?\n/).filter(Boolean).slice(-100).flatMap(line => {
+      try { return [JSON.parse(line)]; } catch { return []; }
+    });
+    return json(request, env, { records });
+  } catch {
+    return json(request, env, { error: "GitHub polling log is not valid JSONL." }, 502);
+  }
+}
+
+async function reportApplicationStatus(request, env) {
+  const expected = env.STATUS_INGEST_TOKEN || "";
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!expected || supplied.length !== expected.length || supplied !== expected) {
+    return json(request, env, { error: "Unauthorized." }, 401);
+  }
+  let body;
+  try { body = await request.json(); }
+  catch { return json(request, env, { error: "Invalid JSON." }, 400); }
+  const jobId = String(body.job_id || "");
+  const runId = String(body.run_id || "");
+  const state = String(body.state || "");
+  const startedAt = Number(body.started_at);
+  const updatedAt = Number(body.updated_at);
+  if (!/^\d{6,20}$/.test(jobId) || !/^\d{1,20}$/.test(runId) ||
+      !["queued", "running", "applied", "needs-review", "failed"].includes(state) ||
+      !Number.isFinite(startedAt) || !Number.isFinite(updatedAt) ||
+      updatedAt < startedAt || updatedAt > Date.now() + 60_000) {
+    return json(request, env, { error: "Invalid application status." }, 400);
+  }
+  const record = { job_id: jobId, run_id: runId, state, started_at: startedAt, updated_at: updatedAt };
+  await env.SESSIONS.put(`application-status:${jobId}`, JSON.stringify(record), {
+    expirationTtl: APPLICATION_STATUS_TTL,
+  });
+  return json(request, env, { ok: true });
+}
+
+async function getApplicationStatuses(request, env) {
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  const entries = await env.SESSIONS.list({ prefix: "application-status:", limit: 1000 });
+  const statuses = await Promise.all(entries.keys.map(async key => {
+    const record = await env.SESSIONS.get(key.name, "json");
+    return record && typeof record === "object" ? record : null;
+  }));
+  return json(request, env, { statuses: statuses.filter(Boolean) });
+}
+
 async function deleteJobs(request, env) {
   if (request.headers.get("Origin") !== env.PAGES_ORIGIN) return json(request, env, { error: "Origin denied." }, 403);
   const session = await getSession(request, env);
@@ -275,12 +331,15 @@ export default {
       const session = await getSession(request, env);
       return json(request, env, { authenticated: !!session });
     }
+    if (url.pathname === "/api/application-status/report" && request.method === "POST") return reportApplicationStatus(request, env);
+    if (url.pathname === "/api/application-status" && request.method === "GET") return getApplicationStatuses(request, env);
     if (url.pathname === "/auth/logout" && request.method === "POST") {
       const id = sessionId(request);
       if (id) await env.SESSIONS.delete(`session:${id}`);
       return json(request, env, { ok: true });
     }
     if (url.pathname === "/api/jobs" && request.method === "GET") return getCsv(request, env, "jobs");
+    if (url.pathname === "/api/pull-log" && request.method === "GET") return getPullLog(request, env);
     if (url.pathname === "/api/logs" && request.method === "GET") return getCsv(request, env, "logs");
     if (url.pathname === "/api/jobs/delete" && request.method === "POST") return deleteJobs(request, env);
     if (url.pathname === "/api/workflows" && request.method === "GET") return workflowRuns(request, env, url);

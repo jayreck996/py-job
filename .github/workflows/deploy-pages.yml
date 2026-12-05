@@ -23,6 +23,15 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Generate schedule details
+        run: |
+          pip install pyyaml -q
+          python3 .github/scripts/generate_schedules.py
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
