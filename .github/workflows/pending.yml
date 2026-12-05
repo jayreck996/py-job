@@ -90,6 +90,7 @@ jobs:
         env:
           PULL_LOG: LOG/PY-JOB/PULL.log
           PULL_REPORT_URL: https://py-job.jayreck996.workers.dev/api/pull-log/report
+          PULL_GITHUB_TOKEN: ${{ steps.data_token.outputs.token }}
           STATUS_REPORT_TOKEN: ${{ secrets.STATUS_REPORT_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/pull_log.py reset --workflow pending
@@ -109,6 +110,7 @@ jobs:
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
           PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
+          PULL_GITHUB_TOKEN:      ${{ steps.data_token.outputs.token }}
           PULL_WORKFLOW:           pending
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
@@ -132,11 +134,3 @@ jobs:
             "$checkout" \
             "chore(log): pending run $(date -u +%Y-%m-%d)" \
             "${log_rel#${checkout}/}"
-
-      - name: Publish Mac mini polling log
-        if: always()
-        run: |
-          bash .github/scripts/publish-changes.sh \
-            LOG \
-            "chore(log): Mac mini polling $(date -u +%Y-%m-%d)" \
-            PY-JOB/PULL.log

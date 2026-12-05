@@ -165,28 +165,71 @@ async function getPullLog(request, env) {
   }
 }
 
+async function commitPullLog(token, record) {
+  const path = "/repos/jayreck996/LOG/contents/PY-JOB/PULL.log";
+  const line = JSON.stringify(record);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const currentResponse = await githubRequest(token, path);
+    let sha = "";
+    let currentText = "";
+    if (currentResponse.status === 200) {
+      const file = await currentResponse.json();
+      sha = file.sha || "";
+      currentText = decodeBase64(file.content || "");
+      const alreadyWritten = currentText.split(/\r?\n/).some((entry) => {
+        try { return JSON.parse(entry).event_id === record.event_id; }
+        catch { return false; }
+      });
+      if (alreadyWritten) return { duplicate: true };
+    } else if (currentResponse.status !== 404) {
+      return { error: `GitHub read failed (${currentResponse.status}).` };
+    }
+
+    const content = record.event === "run-start" ? `${line}\n` : `${currentText}${line}\n`;
+    const body = {
+      message: `chore(log): ${record.workflow} ${record.event} (${record.run_id})`,
+      content: encodeBase64(content),
+      ...(sha ? { sha } : {}),
+    };
+    const writeResponse = await githubRequest(token, path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (writeResponse.ok) return { ok: true };
+    if (![409, 422].includes(writeResponse.status)) {
+      return { error: `GitHub commit failed (${writeResponse.status}).` };
+    }
+  }
+  return { error: "GitHub polling log changed during all commit retries." };
+}
+
 async function reportPullLog(request, env) {
   const expected = env.STATUS_INGEST_TOKEN || "";
   const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!expected || supplied.length !== expected.length || supplied !== expected) {
     return json(request, env, { error: "Unauthorized." }, 401);
   }
+  const githubToken = request.headers.get("X-GitHub-Token") || "";
+  if (!githubToken) return json(request, env, { error: "GitHub write token required." }, 401);
   let body;
   try { body = await request.json(); }
   catch { return json(request, env, { error: "Invalid JSON." }, 400); }
 
   const workflow = String(body.workflow || "");
   const runId = String(body.run_id || "");
+  const eventId = String(body.event_id || "");
   const event = String(body.event || "");
   const events = new Set(["run-start", "scrape-start", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "check-start", "check-result"]);
   if (!["scrape", "pending", "review", "applied"].includes(workflow) ||
-      !/^\d{1,20}$/.test(runId) || !events.has(event)) {
+      !/^\d{1,20}$/.test(runId) || !/^[a-f0-9]{32}$/.test(eventId) || !events.has(event)) {
     return json(request, env, { error: "Invalid polling log record." }, 400);
   }
   const record = {
     timestamp: new Date().toISOString(),
     workflow,
     run_id: runId,
+    event_id: eventId,
     event,
   };
   const jobId = body.job_id == null ? "" : String(body.job_id);
@@ -213,6 +256,9 @@ async function reportPullLog(request, env) {
     record[field] = value;
   }
 
+  const commit = await commitPullLog(githubToken, record);
+  if (commit.error) return json(request, env, { error: commit.error }, 502);
+
   const pullLog = env.PULL_LOG.get(env.PULL_LOG.idFromName("current"));
   await pullLog.fetch("https://pull-log/append", {
     method: "POST",
@@ -236,6 +282,9 @@ export class PullLog {
     }
     const record = await request.json();
     const current = await this.ctx.storage.get("current");
+    if (current?.records?.some((entry) => entry.event_id === record.event_id)) {
+      return Response.json({ ok: true, duplicate: true });
+    }
     const records = record.event === "run-start" || !current || current.run_id !== record.run_id
       ? [] : current.records || [];
     records.push(record);

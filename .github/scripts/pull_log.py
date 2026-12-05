@@ -6,11 +6,14 @@ import json
 import os
 import urllib.error
 import urllib.request
+import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 PULL_REPORT_URL = os.environ.get("PULL_REPORT_URL", "")
 PULL_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
+PULL_GITHUB_TOKEN = os.environ.get("PULL_GITHUB_TOKEN", "")
 
 
 def _path() -> Path | None:
@@ -26,28 +29,37 @@ def _record(workflow: str, event: str, **fields):
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "workflow": workflow or os.environ.get("PULL_WORKFLOW", "unknown"),
         "run_id": str(os.environ.get("GITHUB_RUN_ID", "manual")),
+        "event_id": uuid.uuid4().hex,
         "event": event,
         **fields,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as log:
         log.write(json.dumps(row, separators=(",", ":")) + "\n")
-    if PULL_REPORT_URL and PULL_REPORT_TOKEN:
+    if PULL_REPORT_URL and PULL_REPORT_TOKEN and PULL_GITHUB_TOKEN:
         request = urllib.request.Request(
             PULL_REPORT_URL,
             data=json.dumps(row).encode(),
             method="POST",
             headers={
                 "Authorization": f"Bearer {PULL_REPORT_TOKEN}",
+                "X-GitHub-Token": PULL_GITHUB_TOKEN,
                 "Content-Type": "application/json",
             },
         )
-        try:
-            with urllib.request.urlopen(request, timeout=4) as response:
-                if response.status != 200:
-                    print(f"[pull-log] live report returned HTTP {response.status}", flush=True)
-        except (OSError, urllib.error.URLError) as error:
-            print(f"[pull-log] live report unavailable ({type(error).__name__})", flush=True)
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    if response.status == 200:
+                        return
+                    detail = f"HTTP {response.status}"
+            except (OSError, urllib.error.URLError) as error:
+                detail = type(error).__name__
+            if attempt < 2:
+                time.sleep(attempt + 1)
+        raise RuntimeError(f"[pull-log] Worker could not commit event after 3 attempts ({detail})")
+    if PULL_REPORT_URL and (not PULL_REPORT_TOKEN or not PULL_GITHUB_TOKEN):
+        raise RuntimeError("[pull-log] live GitHub commit credentials are not configured")
 
 
 def reset(workflow: str):
