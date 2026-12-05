@@ -68,15 +68,8 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
-    .application-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; padding: 16px 20px; }
-    .application-panel h2 { font-size: 16px; margin-bottom: 8px; }
-    .application-summary { color: var(--c-muted); font-size: 14px; margin-bottom: 12px; }
-    .application-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px; }
-    .application-item { border: 1px solid var(--c-border); border-radius: 6px; padding: 10px 12px; font-size: 13px; }
-    .application-item strong, .application-item span { display: block; }
-    .application-item span { color: var(--c-muted); margin-top: 4px; }
-    .pull-log { border-top: 1px solid var(--c-border); margin-top: 14px; padding-top: 12px; }
-    .pull-log h3 { font-size: 14px; margin-bottom: 8px; }
+    .pull-log-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; padding: 16px 20px; }
+    .pull-log-panel h2 { font-size: 16px; margin-bottom: 8px; }
     .pull-log-list { display: grid; gap: 6px; }
     .pull-log-item { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--c-muted); }
     .pull-log-item strong { color: var(--c-text); }
@@ -282,14 +275,9 @@
     Local preview only: live job data, Mac mini status, and workflow controls require the
     <a href="https://jayreck996.github.io/py-job/">published dashboard</a>.
   </p>
-  <section class="application-panel" id="application-panel" aria-labelledby="application-heading">
-    <h2 id="application-heading">Application queue <span id="application-count" role="status">Loading…</span></h2>
-    <p class="application-summary" id="application-summary">Checking pending jobs and application run status…</p>
-    <div class="application-list" id="application-list"></div>
-    <div class="pull-log" aria-labelledby="pull-log-heading">
-      <h3 id="pull-log-heading">Mac mini polling <span id="pull-count" role="status">Loading…</span></h3>
-      <div class="pull-log-list" id="pull-log-list"></div>
-    </div>
+  <section class="pull-log-panel" id="pull-log-panel" aria-labelledby="pull-log-heading">
+    <h2 id="pull-log-heading">Mac mini polling <span id="pull-count" role="status">Loading…</span></h2>
+    <div class="pull-log-list" id="pull-log-list"></div>
   </section>
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
@@ -388,7 +376,7 @@
   const SESSION_KEY = 'py-job-session';
   const LOCAL_PREVIEW = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
   const LOCAL_PREVIEW_MESSAGE = 'Live dashboard data and workflow actions are available on the published dashboard.';
-  if (LOCAL_PREVIEW) document.getElementById('application-panel').hidden = true;
+  if (LOCAL_PREVIEW) document.getElementById('pull-log-panel').hidden = true;
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let selectedIds = new Set();
@@ -687,53 +675,8 @@
       });
   }
 
-  async function loadApplicationQueue() {
-    const count = document.getElementById('application-count');
-    const summary = document.getElementById('application-summary');
-    const list = document.getElementById('application-list');
-    try {
-      const [pendingRun, reviewRun, statusData] = await Promise.all([
-        api('/api/workflows?workflow=pending.yml'),
-        api('/api/workflows?workflow=review.yml'),
-        api('/api/application-status'),
-      ]);
-      const activeRuns = [pendingRun?.workflow_runs?.[0], reviewRun?.workflow_runs?.[0]]
-        .filter(run => run && (run.status === 'queued' || run.status === 'in_progress'));
-      const pendingJobs = jobs.filter(job => job.status === 'pending');
-      const reviewJobs = jobs.filter(job => job.status === 'needs-review');
-      const total = pendingJobs.length + reviewJobs.length;
-      const tracked = new Map((statusData.statuses || []).map(item => [String(item.job_id), item]));
-      const activeCount = [...tracked.values()].filter(item => ['queued', 'running'].includes(item.state) && Date.now() - item.updated_at < 180000).length;
-      count.textContent = activeCount ? `${activeCount} active · ${total} queued/review` : `${total} queued/review`;
-      summary.textContent = activeRuns.length
-        ? 'Application workflow running. Job status and elapsed time update while GitHub polls Mac mini.'
-        : 'No application workflow is running. Pending jobs will be picked up by the next run.';
-      const items = [
-        ...pendingJobs.map(job => ({ job, label: 'Pending' })),
-        ...reviewJobs.map(job => ({ job, label: 'Needs review' })),
-      ].map(item => ({ ...item, task: tracked.get(String(item.job.job_id)) }))
-        .sort((a, b) => Number(!!b.task) - Number(!!a.task))
-        .slice(0, 12);
-      const elapsed = task => {
-        const live = ['queued', 'running'].includes(task.state) && Date.now() - task.updated_at < 180000;
-        const end = live ? Date.now() : task.updated_at;
-        const seconds = Math.max(0, Math.floor((end - task.started_at) / 1000));
-        return seconds >= 3600 ? `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-      };
-      const stateLabel = { queued: 'Queued', running: 'Applying', applied: 'Applied', 'needs-review': 'Needs review', failed: 'Needs review' };
-      list.innerHTML = items.map(({ job, label, task }) =>
-        `<div class="application-item"><strong>${escapeHtml(job.title || 'Untitled job')}</strong><span>${escapeHtml(job.company || '')} · ${escapeHtml(task ? `${['queued', 'running'].includes(task.state) && Date.now() - task.updated_at >= 180000 ? 'No recent update' : stateLabel[task.state] || 'Updated'} · ${elapsed(task)}` : label)}</span></div>`
-      ).join('');
-      if (!items.length) list.textContent = 'No pending or review jobs.';
-      else if (total > items.length) list.insertAdjacentHTML('beforeend', `<div class="application-item">${total - items.length} more jobs in the queue</div>`);
-    } catch {
-      count.textContent = LOCAL_PREVIEW ? 'Published dashboard only' : 'Unavailable';
-      summary.textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load application queue status. Refresh to try again.';
-      list.textContent = '';
-    }
-  }
-
   async function loadPullLog() {
+    if (LOCAL_PREVIEW) return;
     const count = document.getElementById('pull-count');
     const list = document.getElementById('pull-log-list');
     try {
@@ -764,7 +707,6 @@
     fetchJobsCSV()
       .then(text => {
         jobs = parseCSV(text);
-        loadApplicationQueue();
         loadPullLog();
         document.getElementById('msg').style.display = 'none';
         const newest = jobs.map(j => j.scraped_at||j.applied_at).filter(Boolean).sort().pop();
@@ -779,7 +721,6 @@
       })
       .catch(() => {
         document.getElementById('msg').textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load jobs.csv';
-        loadApplicationQueue();
         loadPullLog();
         loadLogs();
       })
@@ -942,7 +883,6 @@
     document.getElementById('auth-action').style.display = '';
     if (LOCAL_PREVIEW) document.getElementById('local-preview-note').hidden = false;
     loadData();
-    setInterval(loadApplicationQueue, 30000);
     setInterval(loadPullLog, 30000);
     _syncButtonStates();
   }
