@@ -60,3 +60,25 @@ def radio_record(controls):
         }""")
         options.append(text)
     return field_record(question or 'Unanswered radio question', 'radio', options, required=True)
+
+
+def check_radio(control):
+    """Use the visible label for styled, visually hidden native radio inputs."""
+    if control.is_visible():
+        control.check(timeout=5000)
+    else:
+        target = control.evaluate_handle("""e => {
+          for(const label of e.labels || []) {
+            if(label.getClientRects().length && (label.offsetWidth || label.offsetHeight)) return label;
+          }
+          for(let p=e.parentElement;p && !p.matches('dialog,[role="dialog"],fieldset');p=p.parentElement) {
+            if(p.querySelectorAll('input[type="radio"]').length!==1) break;
+            if(p.innerText.trim() && p.getClientRects().length) return p;
+          }
+          return null;
+        }""").as_element()
+        if target is None:
+            raise ValueError('No visible radio label found')
+        target.click(timeout=5000)
+    if not control.is_checked():
+        raise ValueError('Radio selection did not take effect')

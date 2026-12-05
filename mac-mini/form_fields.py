@@ -1,5 +1,5 @@
 """Fill application controls from configured facts and report unresolved fields."""
-from field_contract import describe, radio_record
+from field_contract import describe, radio_record, check_radio
 
 import re
 import json
@@ -161,7 +161,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             choice = select_choice(question, options, profile, "radio")
             index = options.index(choice) if choice in options else None
         if index is not None:
-            group[index].check()
+            check_radio(group[index])
             if not group[index].is_checked():
                 issues.append(f'{question}: selected radio could not be verified')
         else:

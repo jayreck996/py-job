@@ -75,16 +75,16 @@ class BrowserFieldTests(unittest.TestCase):
         self.assertEqual(issues, [])
 
     def test_shared_question_aria_and_sibling_option_text(self):
-        from field_contract import radio_record
+        from field_contract import radio_record, check_radio
         self.page.set_content("""<dialog open>
           <div><div><input type="radio" name="rights" id="a" aria-label="Work rights in NZ?"><label for="a"></label></div><div><p>Citizen</p></div></div>
-          <div><div><input type="radio" name="rights" id="b" aria-label="Work rights in NZ?"><label for="b"></label></div><div><p>Permanent resident</p></div></div>
+          <div><div><input type="radio" name="rights" style="display:none" id="b" aria-label="Work rights in NZ?"><label for="b"></label></div><label for="b"><p>Permanent resident</p></label></div>
         </dialog>""")
         controls=self.page.query_selector_all('input[type=radio]')
         field=radio_record(controls)
         self.assertEqual(field['question'],'Work rights in NZ?')
         self.assertEqual([o['label'] for o in field['options']],['Citizen','Permanent resident'])
-        controls[1].check()
+        check_radio(controls[1])
         self.assertTrue(controls[1].is_checked())
         self.assertFalse(controls[0].is_checked())
 
