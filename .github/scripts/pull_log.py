@@ -11,6 +11,7 @@ import uuid
 import jwt
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PULL_REPORT_URL = os.environ.get("PULL_REPORT_URL", "")
 PULL_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
@@ -104,11 +105,18 @@ def _record(workflow: str, event: str, **fields):
                     if response.status == 200:
                         return
                     detail = f"HTTP {response.status}"
-            except (OSError, urllib.error.URLError) as error:
-                detail = type(error).__name__
-                if isinstance(error, urllib.error.HTTPError) and error.code == 401:
+            except urllib.error.HTTPError as error:
+                try:
+                    payload = json.loads(error.read().decode("utf-8", "replace"))
+                    message = payload.get("message") or payload.get("error") or "request rejected"
+                except (ValueError, AttributeError):
+                    message = "request rejected"
+                detail = f"HTTP {error.code} from {urlsplit(error.url).netloc}: {message}"
+                if error.code == 401 and urlsplit(error.url).netloc == "api.github.com":
                     _github_token = ""
                     _github_token_expires = 0.0
+            except (OSError, urllib.error.URLError) as error:
+                detail = type(error).__name__
             if attempt < 2:
                 time.sleep(attempt + 1)
         raise RuntimeError(f"[pull-log] Worker could not commit event after 3 attempts ({detail})")
