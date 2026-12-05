@@ -105,6 +105,8 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             control.select_option(value=candidates[index].get_attribute('value') or candidates[index].inner_text())
         else:
             control.fill(answer)
+            control.dispatch_event("change")
+            control.evaluate("e => e.blur()")
             if control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both'):
                 page.wait_for_timeout(700)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
