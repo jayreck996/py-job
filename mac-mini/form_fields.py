@@ -1,5 +1,5 @@
 """Fill application controls from configured facts and report unresolved fields."""
-from field_contract import describe
+from field_contract import describe, radio_record
 
 import re
 import json
@@ -152,21 +152,18 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
         group = [r for r in modal.query_selector_all("input[type='radio']") if (r.get_attribute('name') or r.get_attribute('id')) == name]
         if any(r.is_checked() for r in group):
             continue
-        question = radio.evaluate("""e => {
-          const p=e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element');
-          if(!p) return e.getAttribute('aria-label') || 'Unanswered radio question';
-          const ref=p.getAttribute('aria-labelledby');
-          return p.querySelector('legend')?.innerText || (ref && document.getElementById(ref)?.innerText) ||
-            p.getAttribute('aria-label') || p.querySelector('label')?.innerText || 'Unanswered radio question';
-        }""")
+        field = radio_record(group)
+        question = field['question']
+        options = [option['label'] for option in field['options']]
         answer = lookup(question, profile)
-        options = [label(r) for r in group]
         index = matching_option(answer, options) if answer is not None else None
         if index is None:
             choice = select_choice(question, options, profile, "radio")
             index = options.index(choice) if choice in options else None
         if index is not None:
             group[index].check()
+            if not group[index].is_checked():
+                issues.append(f'{question}: selected radio could not be verified')
         else:
             issues.append(f"{question}: choose from " + ", ".join(label(r) for r in group))
 

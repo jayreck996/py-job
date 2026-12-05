@@ -31,3 +31,32 @@ def describe(control, question):
     })""")
     return field_record(question, metadata['type'], required=metadata['required'],
                         constraints=metadata['constraints'])
+
+
+def radio_record(controls):
+    """Separate shared question ARIA labels from per-option visible text."""
+    shared = {control.get_attribute('aria-label') for control in controls}
+    question = next(iter(shared)) if len(shared) == 1 and None not in shared else ''
+    if not question:
+        question = controls[0].evaluate("""e => {
+          const group=e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element');
+          if (!group) return '';
+          const ids=(group.getAttribute('aria-labelledby')||'').split(/\\s+/);
+          return group.querySelector('legend')?.innerText ||
+            ids.map(id=>document.getElementById(id)?.textContent||'').join(' ').trim() ||
+            group.getAttribute('aria-label') || '';
+        }""")
+    options = []
+    for control in controls:
+        text = control.evaluate("""e => {
+          const labels=[...(e.labels||[])].map(l=>l.innerText.trim()).filter(Boolean);
+          if(labels.length) return labels.join(' ');
+          for(let p=e.parentElement;p && !p.matches('dialog,[role="dialog"],fieldset');p=p.parentElement) {
+            if(p.querySelectorAll('input[type="radio"]').length!==1) break;
+            const text=p.innerText.trim();
+            if(text) return text;
+          }
+          return e.getAttribute('aria-label') || '';
+        }""")
+        options.append(text)
+    return field_record(question or 'Unanswered radio question', 'radio', options, required=True)
