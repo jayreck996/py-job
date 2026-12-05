@@ -107,11 +107,12 @@ def _record(workflow: str, event: str, **fields):
                         return
                     detail = f"HTTP {response.status}"
             except urllib.error.HTTPError as error:
+                raw_body = error.read().decode("utf-8", "replace")[:300]
                 try:
-                    payload = json.loads(error.read().decode("utf-8", "replace"))
-                    message = payload.get("message") or payload.get("error") or "request rejected"
+                    payload = json.loads(raw_body)
+                    message = payload.get("message") or payload.get("error") or json.dumps(payload.get("errors", payload))[:200]
                 except (ValueError, AttributeError):
-                    message = "request rejected"
+                    message = raw_body or "request rejected"
                 detail = f"HTTP {error.code} from {urlsplit(error.url).netloc}: {message}"
                 if error.code == 401 and urlsplit(error.url).netloc == "api.github.com":
                     _github_token = ""
