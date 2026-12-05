@@ -216,7 +216,7 @@ async function reportPullLog(request, env) {
   const runId = String(body.run_id || "");
   const eventId = String(body.event_id || "");
   const event = String(body.event || "");
-  const events = new Set(["run-start", "scrape-start", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "check-start", "check-result"]);
+  const events = new Set(["run-start", "scrape-start", "scrape-job", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "check-start", "check-result"]);
   if (!["scrape", "pending", "review", "applied"].includes(workflow) ||
       !/^\d{1,20}$/.test(runId) || !/^[a-f0-9]{32}$/.test(eventId) || !events.has(event)) {
     return json(request, env, { error: "Invalid polling log record." }, 400);
@@ -239,7 +239,7 @@ async function reportPullLog(request, env) {
     if (taskId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(taskId)) return json(request, env, { error: "Invalid task ID." }, 400);
     record.task_id = taskId;
   }
-  for (const [field, maxLength] of [["job_title", 200], ["company", 160], ["error_type", 100]]) {
+  for (const [field, maxLength] of [["job_title", 200], ["company", 160], ["location", 160], ["error_type", 100]]) {
     if (body[field] == null || body[field] === "") continue;
     const value = String(body[field]).trim();
     if (value) record[field] = value.slice(0, maxLength);

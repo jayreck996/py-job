@@ -167,6 +167,9 @@ def main():
             "applied_at": "",
             "notes":      "",
         }
+        append_pull_record("scrape-job", workflow=PULL_WORKFLOW, job_id=job_id,
+                           job_title=job.get("title", ""), company=job.get("company", ""),
+                           location=job.get("location", ""), state="queued")
         new_count += 1
 
     print(f"New jobs added: {new_count}", flush=True)
