@@ -2,6 +2,7 @@
 import re
 import json
 from pathlib import Path
+from ollama_answers import select_answer
 
 
 def words(value):
@@ -158,6 +159,13 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
 
 def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
     """Rescan conditional fields until the form structure stops changing."""
+    deterministic_lookup = lookup
+    def lookup(question, answers):
+        answer = deterministic_lookup(question, answers)
+        if answer is not None:
+            return answer
+        return select_answer(question, answers)
+
     issues = []
     for _ in range(4):
         before = modal.evaluate("e => e.innerHTML")
