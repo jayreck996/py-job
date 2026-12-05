@@ -55,6 +55,7 @@ EASY_APPLY_SEL = (
 # LinkedIn shows an "Application status" section with "Application submitted"
 # and a "View resume" link after a successful Easy Apply submission.
 APPLIED_SEL = (
+    ':text-is("Application submitted"), '
     "li:has-text('Application submitted'), "
     "span:has-text('Application submitted'), "
     "h3:has-text('Application submitted'), "
