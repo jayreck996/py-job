@@ -122,6 +122,11 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                 index = matching_option(answer, [s.inner_text() for s in suggestions])
                 if index is None and words(question) & {'city', 'location'}:
                     index = matching_option(profile.get('location', ''), [s.inner_text() for s in suggestions])
+                if index is None and suggestions and words(question) & {'city', 'location'}:
+                    exact = [i for i, suggestion in enumerate(suggestions)
+                             if words(suggestion.inner_text()) == words(profile.get('location', ''))]
+                    if exact:
+                        index = exact[-1]
                 if index is not None:
                     suggestions[index].click()
                 else:
