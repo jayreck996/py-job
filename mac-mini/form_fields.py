@@ -115,9 +115,11 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                     suggestions = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles()
                 suggestions = [s for s in suggestions if s.is_visible()]
                 index = matching_option(answer, [s.inner_text() for s in suggestions])
+                if index is None and words(question) & {'city', 'location'}:
+                    index = matching_option(profile.get('location', ''), [s.inner_text() for s in suggestions])
                 if index is not None:
                     suggestions[index].click()
-                elif required(control):
+                else:
                     issues.append(f'{question}: no matching autocomplete suggestion')
 
             control.dispatch_event("change")
