@@ -203,16 +203,16 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
                     continue
                 question = label(control)
                 answer = lookup(question, profile)
-                if answer is None:
-                    if required(control):
-                        issues.append(f'{question}: missing configured value')
-                    continue
                 control.click()
                 page.wait_for_timeout(300)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
                 options = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles() if list_id else modal.query_selector_all('[role="option"]')
                 options = [option for option in options if option.is_visible() and option.get_attribute('aria-disabled') != 'true']
-                index = matching_option(answer, [option.inner_text() for option in options])
+                option_labels = [option.inner_text() for option in options]
+                index = matching_option(answer, option_labels) if answer is not None else None
+                if index is None:
+                    selected = select_choice(question, option_labels, profile)
+                    index = option_labels.index(selected) if selected in option_labels else None
                 if index is None:
                     issues.append(f'{question}: no unique matching option')
                     page.keyboard.press('Escape')
