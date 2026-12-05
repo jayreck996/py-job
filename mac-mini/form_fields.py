@@ -87,7 +87,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                 else:
                     issues.append(f'{question}: required checkbox needs an explicit answer')
             continue
-        if control.input_value().strip():
+        if control.input_value().strip() and control.get_attribute('aria-autocomplete') not in ('list', 'both') and control.get_attribute('role') != 'combobox':
             continue
         answer = configured_value(question, kind, profile, phone, lookup)
         if answer is None or not str(answer).strip():
