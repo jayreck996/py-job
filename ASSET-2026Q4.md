@@ -12,6 +12,10 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 12:05 → Polling panel exposes raw segmented event log
+
+Changed the dashboard polling panel to group raw JSONL entries by workflow and run instead of rendering bespoke cards per event. Each run segment can be expanded, keeps the exact log text, and remains open across the 3-second refresh. The Worker now returns the latest raw JSONL lines alongside parsed records. Pending and applied/check poll events also include job title and company, while the Worker accepts those fields and scrape error types for future records.
+
 ## ASSET:py-job 2026-12-06 11:50 → Scrape polling-log commits verified end to end
 
 Investigated failing scrape runs. First failure was Cloudflare error 1010 because the Python Worker reporter used its default `Python-urllib` User-Agent; set it to `py-job-actions/1.0`. The next run confirmed per-entry commits worked, then failed publishing the separate `LOG.log`: the Actions runner had also modified a local `PULL.log`, so the publish helper could not rebase after the Worker advanced LOG. Updated `pull_log.py` to stop writing a local duplicate when live reporting is configured.

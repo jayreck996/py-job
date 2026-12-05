@@ -274,12 +274,14 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                 if state == "completed":
                     result = result["result"]
                     append_pull_record("task-complete", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                       job_title=job.get("title", ""), company=job.get("company", ""),
                                        state=str(result.get("status", "completed")), elapsed_seconds=max(0, int(time.time() - started_at)))
                     _report_application_status(job["job_id"], str(result.get("status", "needs-review")), run_id, started_at)
                     break
                 now_monotonic = time.monotonic()
                 if state != reported_state or now_monotonic - last_pull_log >= 10:
                     append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                       job_title=job.get("title", ""), company=job.get("company", ""),
                                        state=state, elapsed_seconds=max(0, int(time.time() - started_at)))
                     last_pull_log = now_monotonic
                 if state != reported_state or now_monotonic - last_report >= 30:
@@ -295,6 +297,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                 except (OSError, ValueError):
                     if time.monotonic() - last_pull_log >= 10:
                         append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                           job_title=job.get("title", ""), company=job.get("company", ""),
                                            state="poll-error", elapsed_seconds=max(0, int(time.time() - started_at)))
                         last_pull_log = time.monotonic()
                     continue
@@ -343,11 +346,13 @@ def main():
         print(f"Applying: {label}", flush=True)
 
         job_started = time.time()
-        append_pull_record("job-start", workflow=PULL_WORKFLOW, job_id=job["job_id"], state="queued")
+        append_pull_record("job-start", workflow=PULL_WORKFLOW, job_id=job["job_id"],
+                           job_title=job.get("title", ""), company=job.get("company", ""), state="queued")
         result = apply_one(job, resume_b64)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
         append_pull_record("job-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
+                           job_title=job.get("title", ""), company=job.get("company", ""),
                            elapsed_seconds=max(0, int(time.time() - job_started)))
 
         rows_by_id[job["job_id"]]["status"] = status

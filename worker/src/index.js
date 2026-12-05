@@ -146,14 +146,16 @@ async function getPullLog(request, env) {
   const session = await getSession(request, env);
   if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
   const response = await githubRequest(session.accessToken, "/repos/jayreck996/LOG/contents/PY-JOB/PULL.log");
-  if (response.status === 404) return json(request, env, { records: [] });
+  if (response.status === 404) return json(request, env, { records: [], text: "", total: 0 });
   if (!response.ok) return json(request, env, { error: `GitHub polling log read failed (${response.status}).` }, 502);
   try {
     const file = await response.json();
-    const parsed = decodeBase64(file.content).split(/\r?\n/).filter(Boolean).flatMap(line => {
+    const text = decodeBase64(file.content);
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const parsed = lines.flatMap(line => {
       try { return [JSON.parse(line)]; } catch { return []; }
     });
-    return json(request, env, { records: parsed.slice(-100), total: parsed.length });
+    return json(request, env, { records: parsed.slice(-100), text: lines.slice(-100).join("\n"), total: parsed.length });
   } catch {
     return json(request, env, { error: "GitHub polling log is not valid JSONL." }, 502);
   }
@@ -236,6 +238,11 @@ async function reportPullLog(request, env) {
   if (taskId) {
     if (taskId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(taskId)) return json(request, env, { error: "Invalid task ID." }, 400);
     record.task_id = taskId;
+  }
+  for (const [field, maxLength] of [["job_title", 200], ["company", 160], ["error_type", 100]]) {
+    if (body[field] == null || body[field] === "") continue;
+    const value = String(body[field]).trim();
+    if (value) record[field] = value.slice(0, maxLength);
   }
   if (state) {
     if (!["queued", "running", "applied", "needs-review", "failed", "poll-error", "completed", "pending"].includes(state)) {

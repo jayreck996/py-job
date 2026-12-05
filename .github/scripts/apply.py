@@ -222,7 +222,8 @@ def main():
         print(f"Checking: {label}", flush=True)
 
         check_started = time.time()
-        append_pull_record("check-start", workflow=PULL_WORKFLOW, job_id=job["job_id"], state="running")
+        append_pull_record("check-start", workflow=PULL_WORKFLOW, job_id=job["job_id"],
+                           job_title=job.get("title", ""), company=job.get("company", ""), state="running")
         result = check_one(job)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
@@ -240,6 +241,7 @@ def main():
             print(f"  → confirmed applied", flush=True)
 
         append_pull_record("check-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
+                           job_title=job.get("title", ""), company=job.get("company", ""),
                            elapsed_seconds=max(0, int(time.time() - check_started)))
 
         save_jobs(rows_by_id)
