@@ -12,6 +12,12 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 11:23 → Worker commits every polling entry to GitHub
+
+Changed the live polling-log path so each event is committed immediately to `LOG/PY-JOB/PULL.log` by the Cloudflare Worker. The Actions runner sends the event and a short-lived GitHub App installation token scoped to `LOG` Contents write; the Worker reads the current file SHA, appends the JSONL row (or resets the file for `run-start`), and commits the updated file. Event IDs make retries idempotent. Removed the end-of-run PULL.log publisher to prevent it overwriting the per-entry commits. The Worker also stores the current run in its Durable Object for dashboard reads every 3 seconds.
+
+The runner now mints and refreshes its own LOG-only installation token during long runs because GitHub installation tokens expire after one hour. Changes were pushed as `75cc8d7` and `db2e277`; Worker version `6fe5991f-62e2-4deb-a899-50301323647d` is deployed. Pages run [47576585106](https://github.com/jayreck996/py-job/actions/runs/47576585106) succeeded. The protected report endpoint was checked without credentials and returned HTTP 401. A full event-to-GitHub-commit run has not yet been triggered after deployment; the next normal workflow run will exercise it.
+
 ## ASSET:py-job 2026-12-06 10:43 → Polling log live-update path audited
 
 The pending workflow submits an asynchronous apply task to the Mac mini listener, then polls its task endpoint every 10 seconds. It appends each state change (and a periodic heartbeat) to `LOG/PY-JOB/PULL.log` in the GitHub Actions runner; the workflow publishes that file to the LOG repository at the end of the run. The Mac mini does not push the log to GitHub Actions.
