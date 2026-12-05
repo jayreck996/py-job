@@ -24,7 +24,7 @@ def label(control):
     return control.evaluate("""e => {
       const refs = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)
         .map(id => document.getElementById(id)?.textContent || '').join(' ');
-      return ([...(e.labels || [])].map(l => l.innerText).join(' ') ||
+      return ([...(e.labels || [])].map(l => { const copy=l.cloneNode(true); copy.querySelectorAll('select,input,textarea').forEach(n=>n.remove()); return copy.textContent.trim(); }).join(' ') ||
         e.getAttribute('aria-label') || refs || e.getAttribute('placeholder') ||
         e.name || e.type || 'Unlabelled field').trim();
     }""")
