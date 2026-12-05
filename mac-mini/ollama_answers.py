@@ -69,7 +69,7 @@ def _select(question, serialized, choices):
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=60) as response:
             result = json.loads(json.load(response)["message"]["content"])
         if not isinstance(result, dict) or result.get("needs_review") is not False:
             return {}
