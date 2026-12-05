@@ -2,7 +2,7 @@
 import re
 import json
 from pathlib import Path
-from ollama_answers import select_answer
+from ollama_answers import select_answer, select_choice
 
 
 def words(value):
@@ -90,6 +90,12 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
         if control.input_value().strip() and control.get_attribute('aria-autocomplete') not in ('list', 'both') and control.get_attribute('role') != 'combobox':
             continue
         answer = configured_value(question, kind, profile, phone, lookup)
+        if control.evaluate("e => e.tagName === 'SELECT'"):
+            choices = [o.inner_text() for o in control.query_selector_all('option')
+                       if o.get_attribute('value') != '' and not o.is_disabled()]
+            selected = select_choice(question, choices, profile) if matching_option(answer, choices) is None else None
+            if selected is not None:
+                answer = selected
         if answer is None or not str(answer).strip():
             if required(control):
                 issues.append(f'{question}: missing configured value')
@@ -152,7 +158,11 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             p.getAttribute('aria-label') || p.querySelector('label')?.innerText || 'Unanswered radio question';
         }""")
         answer = lookup(question, profile)
-        index = matching_option(answer, [label(r) for r in group]) if answer is not None else None
+        options = [label(r) for r in group]
+        index = matching_option(answer, options) if answer is not None else None
+        if index is None:
+            choice = select_choice(question, options, profile)
+            index = options.index(choice) if choice in options else None
         if index is not None:
             group[index].check()
         else:
