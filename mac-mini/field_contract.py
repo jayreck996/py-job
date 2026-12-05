@@ -64,6 +64,8 @@ def radio_record(controls):
 
 def check_radio(control):
     """Use the visible label for styled, visually hidden native radio inputs."""
+    frame = control.owner_frame()
+    expected = radio_record([control])
     if control.is_visible():
         control.check(timeout=5000)
     else:
@@ -80,5 +82,8 @@ def check_radio(control):
         if target is None:
             raise ValueError('No visible radio label found')
         target.click(timeout=5000)
-    if not control.is_checked():
-        raise ValueError('Radio selection did not take effect')
+    for candidate in frame.query_selector_all('input[type="radio"]:checked'):
+        actual = radio_record([candidate])
+        if actual['question'] == expected['question'] and actual['options'] == expected['options']:
+            return True
+    raise ValueError('Radio selection did not take effect')

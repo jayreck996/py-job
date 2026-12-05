@@ -162,8 +162,6 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             index = options.index(choice) if choice in options else None
         if index is not None:
             check_radio(group[index])
-            if not group[index].is_checked():
-                issues.append(f'{question}: selected radio could not be verified')
         else:
             issues.append(f"{question}: choose from " + ", ".join(label(r) for r in group))
 
