@@ -109,17 +109,14 @@ screening_answers:
   "casual | casual work | casual basis | casual employment | casual hours": "Yes"
 
   # ── Salary & compensation ─────────────────────────────────────────────────────
-  "salary expectation currency | preferred currency | currency of salary": "GBP"
-  "salary expectation range | expectation range (gross | salary band | pay band": "20 000 - 29 000"
-  "nzd | new zealand dollar | nz dollar | salary in nzd | nz salary | pay in nzd": "65000"
-  "sgd | singapore dollar | salary in sgd | sg salary": "60000"
-  "salary expectation | expected salary | desired salary | salary requirement | target salary | preferred salary | salary expectations | what salary": "65000"
-  "annual salary | annual compensation | annual remuneration | total annual | yearly salary | per annum | p.a.": "65000"
-  "salary range | pay range | compensation range | remuneration range": "60000 - 70000"
-  "hourly rate | hourly pay | hourly wage | per hour | rate per hour | hourly remuneration | hourly pay rate": "35"
-  "day rate | daily rate | contract rate | contractor rate": "280"
+  "salary expectation currency | preferred currency | currency of salary": "NZD"
+  "salary expectation range | expectation range (gross | salary band | pay band": "50000 - 70000"
+  "nzd | new zealand dollar | nz dollar | salary in nzd | nz salary | pay in nzd": "60000"
+  "salary expectation | expected salary | desired salary | salary requirement | target salary | preferred salary | salary expectations | what salary": "60000"
+  "annual salary | annual compensation | annual remuneration | total annual | yearly salary | per annum | p.a.": "60000"
+  "salary range | pay range | compensation range | remuneration range": "50000 - 70000"
   "current salary | current remuneration | current compensation | current package | current earnings": "Not applicable"
-  "minimum salary | minimum acceptable | minimum pay | lowest salary | floor salary": "55000"
+  "minimum salary | minimum acceptable | minimum pay | lowest salary | floor salary": "50000"
   "any further comments on the expected package | further comments on the expected package | package comments": ""
 
   # ── Location & travel ─────────────────────────────────────────────────────────
