@@ -145,12 +145,6 @@ async function getCsv(request, env, name) {
 async function getPullLog(request, env) {
   const session = await getSession(request, env);
   if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
-  const pullLog = env.PULL_LOG.get(env.PULL_LOG.idFromName("current"));
-  const liveResponse = await pullLog.fetch("https://pull-log/current");
-  const live = await liveResponse.json();
-  if (live && Array.isArray(live.records) && live.records.length) {
-    return json(request, env, { records: live.records.slice(-100), total: live.records.length });
-  }
   const response = await githubRequest(session.accessToken, "/repos/jayreck996/LOG/contents/PY-JOB/PULL.log");
   if (response.status === 404) return json(request, env, { records: [] });
   if (!response.ok) return json(request, env, { error: `GitHub polling log read failed (${response.status}).` }, 502);
@@ -258,13 +252,6 @@ async function reportPullLog(request, env) {
 
   const commit = await commitPullLog(githubToken, record);
   if (commit.error) return json(request, env, { error: commit.error }, 502);
-
-  const pullLog = env.PULL_LOG.get(env.PULL_LOG.idFromName("current"));
-  await pullLog.fetch("https://pull-log/append", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(record),
-  });
   return json(request, env, { ok: true });
 }
 
