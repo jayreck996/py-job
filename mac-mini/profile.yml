@@ -75,7 +75,7 @@ screening_answers:
   "visa status":                                 "New Zealand Permanent Resident"
   "authorized to work | legally authorized | work authorization": "Yes"
   "right to work | legal right to work":         "Yes"
-  "currently based in new zealand":              "Yes"
+  "currently based in new zealand | are you currently in new zealand | are you currently located in new zealand | do you currently live in new zealand":              "Yes"
   "do you currently hold the legal right":       "Yes"
   "visa sponsorship | require sponsorship | require visa | sponsorship for employment visa": "No"
 
