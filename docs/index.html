@@ -68,15 +68,6 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
-    .schedule-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; }
-    .schedule-panel summary { cursor: pointer; padding: 16px 20px; font-size: 16px; font-weight: 600; }
-    .schedule-panel summary span { color: var(--c-accent); }
-    .schedule-content { padding: 0 20px 16px; }
-    .schedule-note { color: var(--c-muted); font-size: 14px; margin-bottom: 12px; }
-    .schedule-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
-    .schedule-item { border: 1px solid var(--c-border); border-radius: 6px; padding: 12px; font-size: 14px; overflow-wrap: anywhere; }
-    .schedule-item strong, .schedule-item span { display: block; margin-bottom: 5px; }
-    .schedule-item span { color: var(--c-muted); }
     .application-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; margin-bottom: 24px; padding: 16px 20px; }
     .application-panel h2 { font-size: 16px; margin-bottom: 8px; }
     .application-summary { color: var(--c-muted); font-size: 14px; margin-bottom: 12px; }
@@ -89,6 +80,8 @@
     .pull-log-list { display: grid; gap: 6px; }
     .pull-log-item { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--c-muted); }
     .pull-log-item strong { color: var(--c-text); }
+    .local-preview-note { border: 1px solid var(--c-border); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; color: var(--c-muted); font-size: 14px; }
+    .local-preview-note a { color: var(--c-accent); }
 
     .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
     .stat-card {
@@ -285,6 +278,10 @@
 </header>
 
 <div class="container">
+  <p class="local-preview-note" id="local-preview-note" hidden>
+    Local preview only: live job data, Mac mini status, and workflow controls require the
+    <a href="https://jayreck996.github.io/py-job/">published dashboard</a>.
+  </p>
   <section class="application-panel" aria-labelledby="application-heading">
     <h2 id="application-heading">Application queue <span id="application-count" role="status">Loading…</span></h2>
     <p class="application-summary" id="application-summary">Checking pending jobs and application run status…</p>
@@ -294,13 +291,6 @@
       <div class="pull-log-list" id="pull-log-list"></div>
     </div>
   </section>
-  <details class="schedule-panel" open>
-    <summary>Schedules <span id="schedule-count" role="status">Loading…</span></summary>
-    <div class="schedule-content">
-      <p class="schedule-note">Configured in this dashboard version. GitHub may delay scheduled runs; disabled workflows will not run.</p>
-      <div class="schedule-list" id="schedule-list"></div>
-    </div>
-  </details>
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
       <div class="log-panel-header">
@@ -396,6 +386,8 @@
 <script>
   const API_URL = 'https://py-job.jayreck996.workers.dev';
   const SESSION_KEY = 'py-job-session';
+  const LOCAL_PREVIEW = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
+  const LOCAL_PREVIEW_MESSAGE = 'Live dashboard data and workflow actions are available on the published dashboard.';
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let selectedIds = new Set();
@@ -694,30 +686,6 @@
       });
   }
 
-  async function loadSchedules() {
-    const count = document.getElementById('schedule-count');
-    const list = document.getElementById('schedule-list');
-    try {
-      const response = await fetch('schedules.json', { cache: 'no-store' });
-      if (!response.ok) throw new Error('Schedule details unavailable');
-      const data = await response.json();
-      if (!Array.isArray(data.schedules)) throw new Error('Invalid schedule details');
-      count.textContent = `${data.schedules.length} configured`;
-      const labels = { 'scrape.yml': 'Scrape jobs', 'pending.yml': 'Apply pending', 'applied.yml': 'Verify applied', 'deploy-pages.yml': 'Deploy dashboard' };
-      list.innerHTML = data.schedules.map(schedule => {
-        const daily = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(schedule.cron);
-        const timing = daily
-          ? `Daily at ${daily[2].padStart(2, '0')}:${daily[1].padStart(2, '0')}`
-          : `Cron: ${schedule.cron}`;
-        return `<div class="schedule-item"><strong>${escapeHtml(labels[schedule.file] || schedule.workflow)}</strong><span>${escapeHtml(timing)}</span><span>${escapeHtml(schedule.timezone)}</span><code>${escapeHtml(schedule.cron)}</code></div>`;
-      }).join('');
-      if (!data.schedules.length) list.textContent = 'No schedules configured.';
-    } catch {
-      count.textContent = 'Unavailable';
-      list.textContent = 'Could not load schedule details. Refresh to try again.';
-    }
-  }
-
   async function loadApplicationQueue() {
     const count = document.getElementById('application-count');
     const summary = document.getElementById('application-summary');
@@ -758,8 +726,8 @@
       if (!items.length) list.textContent = 'No pending or review jobs.';
       else if (total > items.length) list.insertAdjacentHTML('beforeend', `<div class="application-item">${total - items.length} more jobs in the queue</div>`);
     } catch {
-      count.textContent = 'Unavailable';
-      summary.textContent = 'Could not load application queue status. Refresh to try again.';
+      count.textContent = LOCAL_PREVIEW ? 'Published dashboard only' : 'Unavailable';
+      summary.textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load application queue status. Refresh to try again.';
       list.textContent = '';
     }
   }
@@ -780,8 +748,8 @@
       }).join('');
       if (!records.length) list.textContent = 'No Mac mini polls recorded yet.';
     } catch {
-      count.textContent = 'Unavailable';
-      list.textContent = 'Could not load the Mac mini polling log.';
+      count.textContent = LOCAL_PREVIEW ? 'Published dashboard only' : 'Unavailable';
+      list.textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load the Mac mini polling log.';
     }
   }
 
@@ -792,7 +760,6 @@
   function loadData() {
     const btn = document.getElementById('refresh-btn');
     btn.classList.add('spinning');
-    loadSchedules();
     fetchJobsCSV()
       .then(text => {
         jobs = parseCSV(text);
@@ -809,7 +776,12 @@
         renderTable();
         loadLogs();
       })
-      .catch(() => { document.getElementById('msg').textContent = 'Could not load jobs.csv'; loadLogs(); })
+      .catch(() => {
+        document.getElementById('msg').textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load jobs.csv';
+        loadApplicationQueue();
+        loadPullLog();
+        loadLogs();
+      })
       .finally(() => btn.classList.remove('spinning'));
   }
 
@@ -908,6 +880,10 @@
   }
 
   function triggerWorkflow(workflow, btnId, label) {
+    if (LOCAL_PREVIEW) {
+      document.getElementById('local-preview-note').hidden = false;
+      return;
+    }
     if (!sessionId) return;
     const btn = document.getElementById(btnId);
     if (!btn.classList.contains('confirm')) {
@@ -963,6 +939,7 @@
   function openDashboard() {
     document.getElementById('gate').style.display = 'none';
     document.getElementById('auth-action').style.display = '';
+    if (LOCAL_PREVIEW) document.getElementById('local-preview-note').hidden = false;
     loadData();
     setInterval(loadApplicationQueue, 30000);
     setInterval(loadPullLog, 30000);
