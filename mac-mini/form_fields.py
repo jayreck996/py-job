@@ -1,4 +1,6 @@
 """Fill application controls from configured facts and report unresolved fields."""
+from field_contract import describe
+
 import re
 import json
 from pathlib import Path
@@ -161,7 +163,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
         options = [label(r) for r in group]
         index = matching_option(answer, options) if answer is not None else None
         if index is None:
-            choice = select_choice(question, options, profile)
+            choice = select_choice(question, options, profile, "radio")
             index = options.index(choice) if choice in options else None
         if index is not None:
             group[index].check()
@@ -184,16 +186,21 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
 def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
     """Rescan conditional fields until the form structure stops changing."""
     UNANSWERABLE.clear()
+    field_context = {}
     deterministic_lookup = lookup
     def lookup(question, answers):
         answer = deterministic_lookup(question, answers)
         if answer is not None:
             return answer
-        return select_answer(question, answers)
+        return select_answer(question, answers, field_context.get(question))
 
     issues = []
     for _ in range(4):
         before = modal.evaluate("e => e.innerHTML")
+        for control in modal.query_selector_all('input,textarea,select,[role="combobox"],[role="radio"],[role="checkbox"]'):
+            if control.is_visible():
+                question = label(control)
+                field_context[question] = describe(control, question)
         issues = _fill_fields_once(modal, page, profile, phone, lookup, resume_path)
         for control in modal.query_selector_all('[role="combobox"]:not(input):not(select),[role="radio"]:not(input),[role="checkbox"]:not(input)'):
             if not control.is_visible() or control.get_attribute('aria-disabled') == 'true':
@@ -212,7 +219,7 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
                 option_labels = [option.inner_text() for option in options]
                 index = matching_option(answer, option_labels) if answer is not None else None
                 if index is None:
-                    selected = select_choice(question, option_labels, profile)
+                    selected = select_choice(question, option_labels, profile, "combobox")
                     index = option_labels.index(selected) if selected in option_labels else None
                 if index is None:
                     issues.append(f'{question}: no unique matching option')
