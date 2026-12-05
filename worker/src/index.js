@@ -145,6 +145,12 @@ async function getCsv(request, env, name) {
 async function getPullLog(request, env) {
   const session = await getSession(request, env);
   if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  const pullLog = env.PULL_LOG.get(env.PULL_LOG.idFromName("current"));
+  const liveResponse = await pullLog.fetch("https://pull-log/current");
+  const live = await liveResponse.json();
+  if (live && Array.isArray(live.records) && live.records.length) {
+    return json(request, env, { records: live.records.slice(-100), total: live.records.length });
+  }
   const response = await githubRequest(session.accessToken, "/repos/jayreck996/LOG/contents/PY-JOB/PULL.log");
   if (response.status === 404) return json(request, env, { records: [] });
   if (!response.ok) return json(request, env, { error: `GitHub polling log read failed (${response.status}).` }, 502);
@@ -156,6 +162,89 @@ async function getPullLog(request, env) {
     return json(request, env, { records: parsed.slice(-100), total: parsed.length });
   } catch {
     return json(request, env, { error: "GitHub polling log is not valid JSONL." }, 502);
+  }
+}
+
+async function reportPullLog(request, env) {
+  const expected = env.STATUS_INGEST_TOKEN || "";
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!expected || supplied.length !== expected.length || supplied !== expected) {
+    return json(request, env, { error: "Unauthorized." }, 401);
+  }
+  let body;
+  try { body = await request.json(); }
+  catch { return json(request, env, { error: "Invalid JSON." }, 400); }
+
+  const workflow = String(body.workflow || "");
+  const runId = String(body.run_id || "");
+  const event = String(body.event || "");
+  const events = new Set(["run-start", "scrape-start", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "check-start", "check-result"]);
+  if (!["scrape", "pending", "review", "applied"].includes(workflow) ||
+      !/^\d{1,20}$/.test(runId) || !events.has(event)) {
+    return json(request, env, { error: "Invalid polling log record." }, 400);
+  }
+  const record = {
+    timestamp: new Date().toISOString(),
+    workflow,
+    run_id: runId,
+    event,
+  };
+  const jobId = body.job_id == null ? "" : String(body.job_id);
+  const taskId = body.task_id == null ? "" : String(body.task_id);
+  const state = body.state == null ? "" : String(body.state);
+  if (jobId) {
+    if (!/^\d{6,20}$/.test(jobId)) return json(request, env, { error: "Invalid job ID." }, 400);
+    record.job_id = jobId;
+  }
+  if (taskId) {
+    if (taskId.length > 128 || !/^[A-Za-z0-9._:-]+$/.test(taskId)) return json(request, env, { error: "Invalid task ID." }, 400);
+    record.task_id = taskId;
+  }
+  if (state) {
+    if (!["queued", "running", "applied", "needs-review", "failed", "poll-error", "completed", "pending"].includes(state)) {
+      return json(request, env, { error: "Invalid polling state." }, 400);
+    }
+    record.state = state;
+  }
+  for (const field of ["elapsed_seconds", "found", "new_jobs"]) {
+    if (body[field] == null) continue;
+    const value = Number(body[field]);
+    if (!Number.isSafeInteger(value) || value < 0) return json(request, env, { error: `Invalid ${field}.` }, 400);
+    record[field] = value;
+  }
+
+  const pullLog = env.PULL_LOG.get(env.PULL_LOG.idFromName("current"));
+  await pullLog.fetch("https://pull-log/append", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(record),
+  });
+  return json(request, env, { ok: true });
+}
+
+export class PullLog {
+  constructor(ctx) {
+    this.ctx = ctx;
+  }
+
+  async fetch(request) {
+    if (request.method === "GET") {
+      return Response.json(await this.ctx.storage.get("current") || { records: [] });
+    }
+    if (request.method !== "POST" || new URL(request.url).pathname !== "/append") {
+      return new Response("Not found", { status: 404 });
+    }
+    const record = await request.json();
+    const current = await this.ctx.storage.get("current");
+    const records = record.event === "run-start" || !current || current.run_id !== record.run_id
+      ? [] : current.records || [];
+    records.push(record);
+    await this.ctx.storage.put("current", {
+      workflow: record.workflow,
+      run_id: record.run_id,
+      records: records.slice(-3000),
+    });
+    return Response.json({ ok: true });
   }
 }
 
@@ -332,6 +421,7 @@ export default {
       return json(request, env, { authenticated: !!session });
     }
     if (url.pathname === "/api/application-status/report" && request.method === "POST") return reportApplicationStatus(request, env);
+    if (url.pathname === "/api/pull-log/report" && request.method === "POST") return reportPullLog(request, env);
     if (url.pathname === "/api/application-status" && request.method === "GET") return getApplicationStatuses(request, env);
     if (url.pathname === "/auth/logout" && request.method === "POST") {
       const id = sessionId(request);

@@ -379,6 +379,7 @@
   if (LOCAL_PREVIEW) document.getElementById('pull-log-panel').hidden = true;
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
+  let _pullLogLoading = false;
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
   const _runConfirmTimers = {};
@@ -676,7 +677,8 @@
   }
 
   async function loadPullLog() {
-    if (LOCAL_PREVIEW) return;
+    if (LOCAL_PREVIEW || _pullLogLoading) return;
+    _pullLogLoading = true;
     const count = document.getElementById('pull-count');
     const list = document.getElementById('pull-log-list');
     try {
@@ -694,6 +696,8 @@
     } catch {
       count.textContent = LOCAL_PREVIEW ? 'Published dashboard only' : 'Unavailable';
       list.textContent = LOCAL_PREVIEW ? LOCAL_PREVIEW_MESSAGE : 'Could not load the Mac mini polling log.';
+    } finally {
+      _pullLogLoading = false;
     }
   }
 
@@ -883,7 +887,7 @@
     document.getElementById('auth-action').style.display = '';
     if (LOCAL_PREVIEW) document.getElementById('local-preview-note').hidden = false;
     loadData();
-    setInterval(loadPullLog, 30000);
+    setInterval(loadPullLog, 3000);
     _syncButtonStates();
   }
 

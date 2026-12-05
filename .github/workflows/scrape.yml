@@ -81,6 +81,8 @@ jobs:
       - name: Initialize Mac mini polling log
         env:
           PULL_LOG: LOG/PY-JOB/PULL.log
+          PULL_REPORT_URL: https://py-job.jayreck996.workers.dev/api/pull-log/report
+          STATUS_REPORT_TOKEN: ${{ secrets.STATUS_REPORT_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: python3 .github/scripts/pull_log.py reset --workflow scrape
 
@@ -96,6 +98,8 @@ jobs:
           SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
+          PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
+          STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_WORKFLOW:           scrape
         run: python3 .github/scripts/scrape_jobs.py
 

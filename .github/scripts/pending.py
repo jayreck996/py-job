@@ -278,7 +278,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                     _report_application_status(job["job_id"], str(result.get("status", "needs-review")), run_id, started_at)
                     break
                 now_monotonic = time.monotonic()
-                if state != reported_state or now_monotonic - last_pull_log >= 30:
+                if state != reported_state or now_monotonic - last_pull_log >= 10:
                     append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
                                        state=state, elapsed_seconds=max(0, int(time.time() - started_at)))
                     last_pull_log = now_monotonic
@@ -293,7 +293,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                     with urllib.request.urlopen(request, timeout=30) as response:
                         result = json.load(response)
                 except (OSError, ValueError):
-                    if time.monotonic() - last_pull_log >= 30:
+                    if time.monotonic() - last_pull_log >= 10:
                         append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
                                            state="poll-error", elapsed_seconds=max(0, int(time.time() - started_at)))
                         last_pull_log = time.monotonic()

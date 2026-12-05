@@ -7,6 +7,14 @@ account_id = "4ad96b12176839ae1bd5f8c70ffba132"
 binding = "SESSIONS"
 id = "a25a074a40754d09947571dac2b00d1f"
 
+[[durable_objects.bindings]]
+name = "PULL_LOG"
+class_name = "PullLog"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PullLog"]
+
 [vars]
 GITHUB_CLIENT_ID = "Iv23lixlcuK70Zpexjpt"
 PAGES_ORIGIN = "https://jayreck996.github.io"
