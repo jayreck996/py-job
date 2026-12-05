@@ -18,6 +18,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from pull_log import append as append_pull_record
 
 SCRAPE_URL              = os.environ["SCRAPE_URL"]
 SHARED_SECRET           = os.environ.get("SHARED_SECRET", "")
@@ -28,6 +29,7 @@ SEARCH_KEYWORDS         = os.environ.get("SEARCH_KEYWORDS", "service desk")
 SEARCH_LOCATION         = os.environ.get("SEARCH_LOCATION", "")
 SEARCH_MAX              = int(os.environ.get("SEARCH_MAX", "50"))
 RUN_LOG                 = os.environ.get("RUN_LOG", "")
+PULL_WORKFLOW           = os.environ.get("PULL_WORKFLOW", "scrape")
 REQUEST_TIMEOUT         = 180
 
 LOG_FIELDS = ["run", "type", "pending", "flagged", "applied", "found"]
@@ -139,7 +141,13 @@ def main():
     existing = load_existing(JOBS_CSV)
     print(f"Existing jobs in CSV: {len(existing)}", flush=True)
 
-    jobs = fetch_jobs()
+    scrape_started = time.time()
+    append_pull_record("scrape-start", workflow=PULL_WORKFLOW, state="running")
+    try:
+        jobs = fetch_jobs()
+    except Exception as error:
+        append_pull_record("scrape-result", workflow=PULL_WORKFLOW, state="failed", error_type=type(error).__name__)
+        raise
     print(f"Jobs returned by scraper: {len(jobs)}", flush=True)
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -162,6 +170,9 @@ def main():
         new_count += 1
 
     print(f"New jobs added: {new_count}", flush=True)
+    append_pull_record("scrape-result", workflow=PULL_WORKFLOW, state="completed",
+                       found=len(jobs), new_jobs=new_count,
+                       elapsed_seconds=max(0, int(time.time() - scrape_started)))
 
     if RUN_LOG:
         append_log(RUN_LOG, {"run": now, "type": "scrape",

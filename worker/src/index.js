@@ -150,10 +150,10 @@ async function getPullLog(request, env) {
   if (!response.ok) return json(request, env, { error: `GitHub polling log read failed (${response.status}).` }, 502);
   try {
     const file = await response.json();
-    const records = decodeBase64(file.content).split(/\r?\n/).filter(Boolean).slice(-100).flatMap(line => {
+    const parsed = decodeBase64(file.content).split(/\r?\n/).filter(Boolean).flatMap(line => {
       try { return [JSON.parse(line)]; } catch { return []; }
     });
-    return json(request, env, { records });
+    return json(request, env, { records: parsed.slice(-100), total: parsed.length });
   } catch {
     return json(request, env, { error: "GitHub polling log is not valid JSONL." }, 502);
   }

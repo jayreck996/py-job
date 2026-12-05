@@ -78,6 +78,12 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.data_token.outputs.token }}
 
+      - name: Initialize Mac mini polling log
+        env:
+          PULL_LOG: LOG/PY-JOB/PULL.log
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/pull_log.py reset --workflow scrape
+
       - name: Scrape LinkedIn jobs
         env:
           SCRAPE_URL:              ${{ secrets[steps.cfg.outputs.scrape_url_secret] }}
@@ -89,6 +95,8 @@ jobs:
           SEARCH_LOCATION:         ${{ steps.cfg.outputs.search_location }}
           SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
+          PULL_LOG:                LOG/PY-JOB/PULL.log
+          PULL_WORKFLOW:           scrape
         run: python3 .github/scripts/scrape_jobs.py
 
       - name: Publish updated jobs CSV
@@ -108,3 +116,11 @@ jobs:
             "$checkout" \
             "chore(log): scrape run $(date -u +%Y-%m-%d)" \
             "${log_rel#${checkout}/}"
+
+      - name: Publish Mac mini polling log
+        if: always()
+        run: |
+          bash .github/scripts/publish-changes.sh \
+            LOG \
+            "chore(log): Mac mini polling scrape $(date -u +%Y-%m-%d)" \
+            PY-JOB/PULL.log

@@ -87,7 +87,10 @@ jobs:
           token: ${{ github.token }}
 
       - name: Initialize Mac mini polling log
-        run: mkdir -p LOG/PY-JOB && touch LOG/PY-JOB/PULL.log
+        env:
+          PULL_LOG: LOG/PY-JOB/PULL.log
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/pull_log.py reset --workflow pending
 
       - name: Apply to pending jobs
         env:
@@ -103,6 +106,7 @@ jobs:
           STATUS_REPORT_URL:       https://py-job.jayreck996.workers.dev/api/application-status/report
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
+          PULL_WORKFLOW:           pending
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
@@ -127,6 +131,7 @@ jobs:
             "${log_rel#${checkout}/}"
 
       - name: Publish Mac mini polling log
+        if: always()
         run: |
           bash .github/scripts/publish-changes.sh \
             LOG \

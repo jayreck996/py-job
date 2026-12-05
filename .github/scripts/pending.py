@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from pull_log import append as append_pull_record
 
 APPLY_URL      = os.environ["APPLY_URL"]
 SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
@@ -32,7 +33,7 @@ RUN_LOG        = os.environ.get("RUN_LOG", "")
 RUN_MODE       = os.environ.get("RUN_MODE", "pending")
 STATUS_REPORT_URL = os.environ.get("STATUS_REPORT_URL", "")
 STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
-PULL_LOG = Path(os.environ.get("PULL_LOG", "")) if os.environ.get("PULL_LOG") else None
+PULL_WORKFLOW = os.environ.get("PULL_WORKFLOW", RUN_MODE)
 MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
 XLS_PAT        = os.environ.get("XLS_PAT", "")
@@ -123,26 +124,6 @@ def _report_application_status(job_id: str, state: str, run_id: str, started_at:
                 print(f"  [status] dashboard report returned HTTP {response.status}", flush=True)
     except Exception as error:
         print(f"  [status] dashboard report unavailable ({type(error).__name__})", flush=True)
-
-
-def _append_pull_log(job_id: str, run_id: str, task_id: str, state: str, started_at: float):
-    """Keep a small JSONL trail of GitHub polling Mac mini task state."""
-    if not PULL_LOG:
-        return
-    record = {
-        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "job_id": str(job_id),
-        "run_id": str(run_id),
-        "task_id": str(task_id),
-        "state": str(state),
-        "elapsed_seconds": max(0, int(time.time() - started_at)),
-    }
-    try:
-        PULL_LOG.parent.mkdir(parents=True, exist_ok=True)
-        old = PULL_LOG.read_text(encoding="utf-8").splitlines() if PULL_LOG.exists() else []
-        PULL_LOG.write_text("\n".join((old + [json.dumps(record, separators=(",", ":"))])[-1000:]) + "\n", encoding="utf-8")
-    except OSError as error:
-        print(f"  [pull-log] could not append ({type(error).__name__})", flush=True)
 
 
 def load_jobs(path: Path) -> list:
@@ -286,16 +267,21 @@ def apply_one(job: dict, resume_b64: str) -> dict:
             run_id = os.environ.get("GITHUB_RUN_ID", "0")
             started_at = time.time()
             last_report = 0.0
+            last_pull_log = 0.0
             reported_state = ""
             for poll in range(180):
                 state = str(result.get("state", "queued"))
                 if state == "completed":
                     result = result["result"]
-                    _append_pull_log(job["job_id"], run_id, task_id, str(result.get("status", "completed")), started_at)
+                    append_pull_record("task-complete", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                       state=str(result.get("status", "completed")), elapsed_seconds=max(0, int(time.time() - started_at)))
                     _report_application_status(job["job_id"], str(result.get("status", "needs-review")), run_id, started_at)
                     break
-                _append_pull_log(job["job_id"], run_id, task_id, state, started_at)
                 now_monotonic = time.monotonic()
+                if state != reported_state or now_monotonic - last_pull_log >= 30:
+                    append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                       state=state, elapsed_seconds=max(0, int(time.time() - started_at)))
+                    last_pull_log = now_monotonic
                 if state != reported_state or now_monotonic - last_report >= 30:
                     _report_application_status(job["job_id"], state, run_id, started_at)
                     reported_state, last_report = state, now_monotonic
@@ -307,7 +293,10 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                     with urllib.request.urlopen(request, timeout=30) as response:
                         result = json.load(response)
                 except (OSError, ValueError):
-                    _append_pull_log(job["job_id"], run_id, task_id, "poll-error", started_at)
+                    if time.monotonic() - last_pull_log >= 30:
+                        append_pull_record("task-poll", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
+                                           state="poll-error", elapsed_seconds=max(0, int(time.time() - started_at)))
+                        last_pull_log = time.monotonic()
                     continue
             else:
                 return {"status": "needs-review", "notes": f"Task {task_id} still pending; check before retrying"}
@@ -353,9 +342,13 @@ def main():
         label = f"{job['title']} @ {job['company']} ({job['job_id']})"
         print(f"Applying: {label}", flush=True)
 
+        job_started = time.time()
+        append_pull_record("job-start", workflow=PULL_WORKFLOW, job_id=job["job_id"], state="queued")
         result = apply_one(job, resume_b64)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
+        append_pull_record("job-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
+                           elapsed_seconds=max(0, int(time.time() - job_started)))
 
         rows_by_id[job["job_id"]]["status"] = status
         rows_by_id[job["job_id"]]["notes"]  = notes[:500]

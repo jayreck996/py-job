@@ -78,6 +78,12 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.data_token.outputs.token }}
 
+      - name: Initialize Mac mini polling log
+        env:
+          PULL_LOG: LOG/PY-JOB/PULL.log
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python3 .github/scripts/pull_log.py reset --workflow applied
+
       - name: Check applied jobs for false positives
         env:
           APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
@@ -86,6 +92,8 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
+          PULL_LOG:                LOG/PY-JOB/PULL.log
+          PULL_WORKFLOW:           applied
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
@@ -108,3 +116,11 @@ jobs:
             "$checkout" \
             "chore(log): check run $(date -u +%Y-%m-%d)" \
             "${log_rel#${checkout}/}"
+
+      - name: Publish Mac mini polling log
+        if: always()
+        run: |
+          bash .github/scripts/publish-changes.sh \
+            LOG \
+            "chore(log): Mac mini polling applied $(date -u +%Y-%m-%d)" \
+            PY-JOB/PULL.log

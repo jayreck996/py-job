@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from pull_log import append as append_pull_record
 
 APPLY_URL      = os.environ["APPLY_URL"]
 # /apply → /check  (same base, different endpoint)
@@ -28,6 +29,7 @@ CF_ACCESS_CLIENT_SECRET = os.environ.get("CF_ACCESS_CLIENT_SECRET", "")
 JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 CHECK_CAP      = int(os.environ.get("APPLY_CAP", "0"))
 RUN_LOG        = os.environ.get("RUN_LOG", "")
+PULL_WORKFLOW   = os.environ.get("PULL_WORKFLOW", "applied")
 REQUEST_TIMEOUT = 90
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
@@ -219,6 +221,8 @@ def main():
         label = f"{job['title']} @ {job['company']} ({job['job_id']})"
         print(f"Checking: {label}", flush=True)
 
+        check_started = time.time()
+        append_pull_record("check-start", workflow=PULL_WORKFLOW, job_id=job["job_id"], state="running")
         result = check_one(job)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
@@ -234,6 +238,9 @@ def main():
         else:
             confirmed += 1
             print(f"  → confirmed applied", flush=True)
+
+        append_pull_record("check-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
+                           elapsed_seconds=max(0, int(time.time() - check_started)))
 
         save_jobs(rows_by_id)
 

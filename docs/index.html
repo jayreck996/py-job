@@ -770,10 +770,13 @@
     try {
       const data = await api('/api/pull-log');
       const records = (data.records || []).slice(-8).reverse();
-      count.textContent = `${data.records?.length || 0} recent polls`;
+      count.textContent = `${data.total ?? data.records?.length ?? 0} entries this run`;
       list.innerHTML = records.map(record => {
         const date = record.timestamp ? new Date(record.timestamp).toLocaleString('en-NZ', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : 'Time unavailable';
-        return `<div class="pull-log-item"><strong>${escapeHtml(record.state || 'unknown')}</strong><span>Job ${escapeHtml(record.job_id)}</span><span>${escapeHtml(record.elapsed_seconds)}s elapsed</span><span>Run ${escapeHtml(record.run_id)}</span><span>${escapeHtml(date)}</span></div>`;
+        const kind = `${record.workflow || 'workflow'} · ${record.event || record.state || 'update'}`;
+        const job = record.job_id ? `Job ${record.job_id}` : '';
+        const elapsed = Number.isFinite(Number(record.elapsed_seconds)) ? `${record.elapsed_seconds}s elapsed` : '';
+        return `<div class="pull-log-item"><strong>${escapeHtml(kind)}</strong><span>${escapeHtml(job)}</span><span>${escapeHtml(record.state || '')}</span><span>${escapeHtml(elapsed)}</span><span>Run ${escapeHtml(record.run_id || '')}</span><span>${escapeHtml(date)}</span></div>`;
       }).join('');
       if (!records.length) list.textContent = 'No Mac mini polls recorded yet.';
     } catch {
