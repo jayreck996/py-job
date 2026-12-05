@@ -11,12 +11,12 @@ location: Auckland, New Zealand
 summary: >
   IT support and full-stack development intern with hands-on experience in service desk,
   enterprise systems (IIS, PM2, Windows Server), and software development (Node.js, React,
-  Java, C#). Currently completing a Bachelor of Computer and Information Sciences at AUT.
+  Java, C#). Graduated from AUT with a Bachelor of Computer and Information Sciences in July 2026.
 
 education:
   degree:               Bachelor of Computer and Information Sciences
   institution:          Auckland University of Technology (AUT)
-  expected_graduation:  2026
+  graduation_date:      "2026-07"
 
 
 # ── Prefill ───────────────────────────────────────────────────────────────────
@@ -24,8 +24,8 @@ education:
 prefill:
 
   "headline":                                    "IT Support & Full-Stack Dev | AUT BCIS Student"
-  "summary | about":                             "IT support and full-stack development intern with hands-on experience in service desk, enterprise systems, and software development (Node.js, React, Java). Completing a Bachelor of Computer and Information Sciences at AUT."
-  "cover letter":                                "I am a motivated IT support professional currently completing a Bachelor of Computer and Information Sciences at AUT. I have hands-on experience in service desk support, enterprise systems, and full-stack development, and I am genuinely enthusiastic about helping users and solving technical problems. I am a fast learner with strong communication skills and I am confident I would add value to your team."
+  "summary | about":                             "IT support and full-stack development intern with hands-on experience in service desk, enterprise systems, and software development (Node.js, React, Java). Graduated from AUT with a Bachelor of Computer and Information Sciences in July 2026."
+  "cover letter":                                "I am a motivated IT support professional an AUT Bachelor of Computer and Information Sciences graduate (July 2026). I have hands-on experience in service desk support, enterprise systems, and full-stack development, and I am genuinely enthusiastic about helping users and solving technical problems. I am a fast learner with strong communication skills and I am confident I would add value to your team."
   "linkedin | linkedin profile | linkedin url":  "https://www.linkedin.com/in/jayreck/"
   "github | github profile | github url":        "https://github.com/jayreck996"
   "portfolio | personal website | website url":  "https://github.com/jayreck996"
@@ -64,6 +64,10 @@ autocomplete:
 # Employer-specific Q&A. Checked after prefill.
 # Ollama/Claude picks the best available option using these as the target answer.
 screening_answers:
+
+  "graduation date | when did you graduate | date graduated": "July 2026"
+  "graduation month": "July"
+  "degree completed | have you completed your degree": "Yes"
 
   # ── Contact ──────────────────────────────────────────────────────────────────
   "email address | your email | contact email":  "md.repo.jay@gmail.com"
@@ -172,7 +176,7 @@ screening_answers:
   # ── Education ────────────────────────────────────────────────────────────────
   "highest level of education | level of education | education level | highest qualification | highest academic qualification | highest degree | educational background": "Bachelor's Degree"
   "bachelor | bachelor's degree | have a bachelor | undergraduate degree | hold a bachelor | bachelor degree": "Yes"
-  "currently enrolled | currently studying | currently a student | are you a student | student status | study status | are you currently studying": "Yes"
+  "currently enrolled | currently studying | currently a student | are you a student | student status | study status | are you currently studying": "No"
   "recent graduate | are you a recent graduate | newly graduated | graduate | did you recently graduate": "Yes"
   "gpa | grade point average | academic grade | academic result": "Not applicable"
   "postgraduate | postgrad | master's | masters degree | phd | doctorate": "No"
@@ -239,4 +243,4 @@ screening_answers:
   "describe your automation experience | automation skills | automation background": "Zoho Deluge, Microsoft Graph and SharePoint integrations, Google Workspace automation, shell scripting and GitHub Actions."
   "why are you interested | why do you want to work | why this role | motivation for applying | why apply": "I am passionate about IT support and solving technical problems for users, and I am looking for an opportunity to apply my hands-on experience in a professional environment while continuing to grow."
   "what makes you a good fit | why should we hire you | what can you bring | value you bring | what do you offer": "I bring hands-on service desk and development experience, strong troubleshooting skills, and genuine enthusiasm for helping users. I am a quick learner, comfortable with enterprise tools, and currently completing a BCIS at AUT."
-  "tell us about yourself | about you | brief introduction | introduce yourself | personal statement": "IT support professional and full-stack development intern completing a Bachelor of Computer and Information Sciences at AUT. Experienced in service desk, enterprise systems and software development."
+  "tell us about yourself | about you | brief introduction | introduce yourself | personal statement": "IT support professional and full-stack development intern with a Bachelor of Computer and Information Sciences from AUT (July 2026). Experienced in service desk, enterprise systems and software development."
