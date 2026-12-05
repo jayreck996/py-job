@@ -135,4 +135,8 @@ jobs:
             "${log_rel#${checkout}/}"
 
       - name: Publish Mac mini polling log
-        run: bash .github/scripts/publish-changes.sh LOG "chore(log): Mac mini polling $(date -u +%Y-%m-%d)" PY-JOB/PULL.log
+        run: |
+          bash .github/scripts/publish-changes.sh \
+            LOG \
+            "chore(log): Mac mini polling $(date -u +%Y-%m-%d)" \
+            PY-JOB/PULL.log
