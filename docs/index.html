@@ -282,7 +282,7 @@
     Local preview only: live job data, Mac mini status, and workflow controls require the
     <a href="https://jayreck996.github.io/py-job/">published dashboard</a>.
   </p>
-  <section class="application-panel" aria-labelledby="application-heading">
+  <section class="application-panel" id="application-panel" aria-labelledby="application-heading">
     <h2 id="application-heading">Application queue <span id="application-count" role="status">Loading…</span></h2>
     <p class="application-summary" id="application-summary">Checking pending jobs and application run status…</p>
     <div class="application-list" id="application-list"></div>
@@ -388,6 +388,7 @@
   const SESSION_KEY = 'py-job-session';
   const LOCAL_PREVIEW = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
   const LOCAL_PREVIEW_MESSAGE = 'Live dashboard data and workflow actions are available on the published dashboard.';
+  if (LOCAL_PREVIEW) document.getElementById('application-panel').hidden = true;
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let selectedIds = new Set();
