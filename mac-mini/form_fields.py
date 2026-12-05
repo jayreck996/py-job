@@ -106,20 +106,22 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             control.select_option(value=candidates[index].get_attribute('value') or candidates[index].inner_text())
         else:
             control.fill(answer)
-            control.dispatch_event("change")
-            control.evaluate("e => e.blur()")
+
             if control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both'):
-                page.wait_for_timeout(700)
+                page.wait_for_timeout(1200)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
                 suggestions = page.query_selector_all('[role="option"]')
                 if list_id:
-                    suggestions = page.locator('[id=' + json.dumps(list_id) + '] [role="option"]').element_handles()
+                    suggestions = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles()
                 suggestions = [s for s in suggestions if s.is_visible()]
                 index = matching_option(answer, [s.inner_text() for s in suggestions])
                 if index is not None:
                     suggestions[index].click()
                 elif required(control):
                     issues.append(f'{question}: no matching autocomplete suggestion')
+
+            control.dispatch_event("change")
+            control.evaluate("e => e.blur()")
 
     seen = set()
     for radio in modal.query_selector_all("input[type='radio']"):
@@ -186,7 +188,7 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None):
                 control.click()
                 page.wait_for_timeout(300)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
-                options = page.locator('[id=' + json.dumps(list_id) + '] [role="option"]').element_handles() if list_id else modal.query_selector_all('[role="option"]')
+                options = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles() if list_id else modal.query_selector_all('[role="option"]')
                 options = [option for option in options if option.is_visible() and option.get_attribute('aria-disabled') != 'true']
                 index = matching_option(answer, [option.inner_text() for option in options])
                 if index is None:

@@ -156,7 +156,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         # Compare pre-fill modal text to previous iteration; if unchanged, Next
         # didn't advance the form (blocked by a validation error we can't satisfy).
         current_modal_text = modal.inner_text()
-        if prev_modal_text and current_modal_text == prev_modal_text:
+        if _page_num > 1 and prev_modal_text and current_modal_text == prev_modal_text:
             err_els = modal.query_selector_all(
                 "[data-test-inline-feedback--error], "
                 ".artdeco-inline-feedback--error, "
