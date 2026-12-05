@@ -155,7 +155,7 @@ async function getPullLog(request, env) {
     const parsed = lines.flatMap(line => {
       try { return [JSON.parse(line)]; } catch { return []; }
     });
-    return json(request, env, { records: parsed.slice(-100), text: lines.slice(-100).join("\n"), total: parsed.length });
+    return json(request, env, { records: parsed, text: lines.join("\n"), total: parsed.length });
   } catch {
     return json(request, env, { error: "GitHub polling log is not valid JSONL." }, 502);
   }

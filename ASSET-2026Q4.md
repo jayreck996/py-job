@@ -12,6 +12,10 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 12:19 → Polling log segmented per job
+
+Expanded the polling endpoint to return the complete current-run JSONL file and changed the dashboard to create one expandable raw-text segment per job, with run-level entries in a separate segment. Job summaries use the title and company fields added to pending/review/applied-check events. This keeps task-poll, start, completion, and result events visible together for every job instead of limiting the display to the latest 100 entries.
+
 ## ASSET:py-job 2026-12-06 12:05 → Polling panel exposes raw segmented event log
 
 Changed the dashboard polling panel to group raw JSONL entries by workflow and run instead of rendering bespoke cards per event. Each run segment can be expanded, keeps the exact log text, and remains open across the 3-second refresh. The Worker now returns the latest raw JSONL lines alongside parsed records. Pending and applied/check poll events also include job title and company, while the Worker accepts those fields and scrape error types for future records.

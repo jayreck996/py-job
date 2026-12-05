@@ -688,15 +688,24 @@
       for (const line of String(data.text || '').split(/\r?\n/).filter(Boolean)) {
         let record = {};
         try { record = JSON.parse(line); } catch {}
-        const key = JSON.stringify([record.workflow || 'workflow', record.run_id || 'unknown']);
-        if (!groups.has(key)) groups.set(key, { workflow: record.workflow || 'workflow', runId: record.run_id || 'unknown', lines: [] });
-        groups.get(key).lines.push(line);
+        const workflow = record.workflow || 'workflow';
+        const runId = record.run_id || 'unknown';
+        const jobId = String(record.job_id || '');
+        const key = JSON.stringify([workflow, runId, jobId || 'run']);
+        if (!groups.has(key)) groups.set(key, { workflow, runId, jobId, jobTitle: '', company: '', lines: [] });
+        const group = groups.get(key);
+        group.jobTitle ||= record.job_title || '';
+        group.company ||= record.company || '';
+        group.lines.push(line);
       }
-      const runs = [...groups.entries()].reverse();
-      list.innerHTML = runs.map(([key, group]) => {
+      const segments = [...groups.entries()];
+      list.innerHTML = segments.map(([key, group]) => {
         const open = !_collapsedPullRuns.has(key);
+        const label = group.jobId
+          ? `${group.workflow} · ${group.jobTitle || `Job ${group.jobId}`}${group.company ? ` · ${group.company}` : ''} · ${group.lines.length} entries`
+          : `${group.workflow} · run ${group.runId} · ${group.lines.length} entries`;
         return `<details class="pull-log-run" data-run-key="${escapeHtml(key)}"${open ? ' open' : ''}>
-          <summary>${escapeHtml(group.workflow)} · run ${escapeHtml(group.runId)} · ${group.lines.length} entries</summary>
+          <summary>${escapeHtml(label)}</summary>
           <pre class="pull-log-raw">${escapeHtml(group.lines.join('\n'))}</pre>
         </details>`;
       }).join('');
