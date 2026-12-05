@@ -220,14 +220,15 @@ def main():
         print(f"Checking: {label}", flush=True)
 
         result = check_one(job)
-        status = result.get("status", "applied")
+        status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
+        if status not in ("applied", "pending", "needs-review"):
+            status, notes = "needs-review", "invalid check response — submission unconfirmed"
 
         if status in ("pending", "needs-review"):
             rows_by_id[job["job_id"]]["status"] = status
             rows_by_id[job["job_id"]]["notes"]  = notes[:500]
-            if status == "pending":
-                rows_by_id[job["job_id"]]["applied_at"] = ""
+            rows_by_id[job["job_id"]]["applied_at"] = ""
             flagged += 1
             print(f"  → {status}: {notes[:100]}", flush=True)
         else:

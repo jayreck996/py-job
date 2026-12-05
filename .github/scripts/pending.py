@@ -280,6 +280,7 @@ def main():
             applied += 1
             print(f"  → applied", flush=True)
         else:
+            rows_by_id[job["job_id"]]["applied_at"] = ""
             flagged += 1
             print(f"  → {status}: {notes[:100]}", flush=True)
 

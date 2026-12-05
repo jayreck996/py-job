@@ -30,7 +30,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from check_applied import application_status, visible
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
@@ -166,10 +166,8 @@ MODAL_SEL = (
 SUCCESS_SEL = (
     "dialog:has-text('Application submitted'), "
     "dialog:has-text('Your application was sent'), "
-    ".artdeco-inline-feedback--success, "
     "h3:has-text('Application submitted'), "
-    "[data-test-modal-id='easy-apply-success-modal'], "
-    "div:has-text('Your application was sent')"
+    "[data-test-modal-id='easy-apply-success-modal']"
 )
 
 
@@ -223,14 +221,14 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
         time.sleep(STEP_PAUSE_S)
 
         # Success indicators
-        if page.query_selector(SUCCESS_SEL):
+        if visible(page, SUCCESS_SEL):
             return "applied", ""
 
         # Modal must still be open
         modal = page.query_selector(MODAL_SEL)
         if not modal:
             if modal_ever_seen:
-                if page.query_selector(SUCCESS_SEL):
+                if visible(page, SUCCESS_SEL):
                     return "applied", ""
                 return "needs-review", "modal closed without success confirmation"
             else:
@@ -380,11 +378,9 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
         if submit_btn:
             submit_btn.click()
             time.sleep(3)
-            if page.query_selector(SUCCESS_SEL):
+            if visible(page, SUCCESS_SEL):
                 return "applied", ""
-            if not page.query_selector("[data-test-modal-id='easy-apply-modal']"):
-                return "applied", ""
-            return "needs-review", "modal still open after submit"
+            return "needs-review", "submit clicked without explicit submission confirmation"
         elif next_btn:
             prev_modal_text = modal.inner_text()  # snapshot after fill, before click
             next_btn.click()
@@ -398,6 +394,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
 
 
 def main() -> None:
+    from playwright.sync_api import sync_playwright
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--job-id",    required=True)
     parser.add_argument("--url",       required=True)
@@ -430,12 +428,8 @@ def main() -> None:
             time.sleep(2)
 
             # ── Fast status checks before touching the form ───────────────────
-            if page.query_selector(
-                "button[aria-label*='Applied'], "
-                ".jobs-s-apply__application-link, "
-                "span.artdeco-inline-feedback--success"
-            ):
-                result("applied", "already applied per LinkedIn status badge")
+            if application_status(page)[0] == "applied":
+                result("applied", "already applied per explicit LinkedIn status")
 
             if page.query_selector(
                 "span:has-text('No longer accepting applications'), "
@@ -456,6 +450,10 @@ def main() -> None:
             time.sleep(2)
 
             status, notes = handle_form(page, args.phone, profile, args.max_pages)
+            if status == "applied":
+                page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+                time.sleep(2.5)
+                status, notes = application_status(page)
             result(status, notes)
 
         except Exception as e:

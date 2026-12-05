@@ -41,7 +41,7 @@ HERE = Path(__file__).resolve().parent
 ENV_FILE = HERE / ".env"
 LOG_FILE = HERE / "listener.log"
 _VENV_PY = HERE / ".venv" / "bin" / "python3"
-PYTHON = str(_VENV_PY) if _VENV_PY.exists() else PYTHON
+PYTHON = str(_VENV_PY) if _VENV_PY.exists() else sys.executable
 LISTEN_PORT = 8789          # 8787=py-redwolf, 8788=py-asis
 SCRAPE_TIMEOUT_SECONDS = 120
 APPLY_TIMEOUT_SECONDS  = 300    # Easy Apply multi-step form can take several minutes
@@ -183,17 +183,17 @@ def run_check(job_id: str, url: str) -> tuple:
         )
     except subprocess.TimeoutExpired:
         log(f"check job_id={job_id} TIMEOUT")
-        return 200, json.dumps({"status": "applied", "notes": "check timed out — keeping applied"})
+        return 200, json.dumps({"status": "needs-review", "notes": "check timed out — submission unconfirmed"})
 
     if proc.returncode != 0:
         log(f"check job_id={job_id} exited {proc.returncode}: {proc.stderr[-300:]}")
-        return 200, json.dumps({"status": "applied", "notes": "check script error — keeping applied"})
+        return 200, json.dumps({"status": "needs-review", "notes": "check script error — submission unconfirmed"})
 
     output = proc.stdout.strip()
     try:
         result = json.loads(output)
     except json.JSONDecodeError:
-        return 200, json.dumps({"status": "applied", "notes": "non-JSON output from check script"})
+        return 200, json.dumps({"status": "needs-review", "notes": "non-JSON output from check script"})
 
     log(f"check job_id={job_id} → {result.get('status')}")
     return 200, output

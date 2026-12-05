@@ -4,9 +4,9 @@ Visits a LinkedIn job page and verifies the application was actually submitted.
 
 Decision logic (conservative — false negative is better than false positive):
   1. Session expired (redirected to login)  → needs-review (re-check after re-login)
-  2. Easy Apply button still active         → needs-review (false positive)
-  3. Explicit Applied indicator found       → applied (confirmed)
-  4. Job no longer available               → applied (posting gone, can't re-apply)
+  2. Easy Apply button still visible        → needs-review
+  3. Job no longer available                → needs-review
+  4. Explicit Applied indicator found       → applied (confirmed)
   5. Anything else / uncertain             → needs-review (safe re-queue)
 
 Usage:
@@ -23,7 +23,6 @@ import sys
 import time
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
@@ -56,15 +55,28 @@ EASY_APPLY_SEL = (
 # LinkedIn shows an "Application status" section with "Application submitted"
 # and a "View resume" link after a successful Easy Apply submission.
 APPLIED_SEL = (
-    "a:has-text('View resume'), "               # most reliable — only appears post-submit
-    "h2:has-text('Application status'), "       # section heading
-    "li:has-text('Application submitted'), "    # timeline entry
+    "li:has-text('Application submitted'), "
     "span:has-text('Application submitted'), "
-    # legacy / modal selectors kept as fallback
-    ".artdeco-inline-feedback--success, "
-    "[data-test-modal-id='easy-apply-success-modal'], "
-    "h3:has-text('Application submitted')"
+    "h3:has-text('Application submitted'), "
+    "button[aria-label='Applied'], "
+    ".jobs-s-apply__application-link:has-text('Applied')"
 )
+
+
+def visible(page, selector):
+    return any(element.is_visible() for element in page.query_selector_all(selector))
+
+
+def application_status(page):
+    if any(part in page.url for part in ("/login", "/authwall", "/checkpoint")):
+        return "needs-review", "session unavailable — re-login and re-check"
+    if visible(page, EASY_APPLY_SEL):
+        return "needs-review", "submission not confirmed: Easy Apply button still visible"
+    if visible(page, REMOVED_SEL):
+        return "needs-review", "job unavailable — application cannot be confirmed"
+    if visible(page, APPLIED_SEL):
+        return "applied", "confirmed: explicit LinkedIn application submitted status"
+    return "needs-review", "submission not confirmed: no explicit applied status"
 
 
 def result(status: str, notes: str = "") -> None:
@@ -73,6 +85,8 @@ def result(status: str, notes: str = "") -> None:
 
 
 def main() -> None:
+    from playwright.sync_api import sync_playwright
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--url",    required=True)
@@ -90,22 +104,7 @@ def main() -> None:
             page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
             time.sleep(SETTLE_S)
 
-            # 1. Session expired?
-            if "/login" in page.url or "/authwall" in page.url:
-                result("needs-review", "session expired — re-login and re-check")
-
-            # 2. Easy Apply still active = not submitted → re-queue for bot retry
-            if page.query_selector(EASY_APPLY_SEL):
-                result("pending", "false positive: Easy Apply button still active")
-
-            # 3. Job removed — can't re-apply anyway
-            if page.query_selector(REMOVED_SEL):
-                result("applied", "job no longer available — keeping applied")
-
-            # 4. No Easy Apply button = LinkedIn removed it after submission → applied
-            #    "Application submitted" section is additional confirmation but absence
-            #    of Easy Apply alone is sufficient signal.
-            result("applied", "confirmed: Easy Apply button gone — application submitted")
+            result(*application_status(page))
 
         except Exception as e:
             result("needs-review", f"check error: {str(e)[:200]}")
