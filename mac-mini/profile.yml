@@ -41,17 +41,18 @@ prefill:
   # Location — required on Contact Information page; must always be filled
   "city or location | enter city | current city | city, state | current location | your city | your location | city name": "Auckland"
 
-# ── Autocomplete fields ───────────────────────────────────────────────────────
-# Key aliases listed here trigger typeahead handling (type + pick first suggestion)
-# instead of a plain fill. Must match the same alias used in prefill or screening_answers.
-autocomplete:
-  - "city or location | enter city | current city | city, state | current location | your city | your location | city name"
-
   # Optional fields — explicitly blank so the bot skips without blocking
   "photo":            ""
   "further comments": ""
   "additional information | anything else": ""
 
+
+
+# ── Autocomplete fields ───────────────────────────────────────────────────────
+# Key aliases listed here trigger typeahead handling (type + pick first suggestion)
+# instead of a plain fill. Must match the same alias used in prefill or screening_answers.
+autocomplete:
+  - "city or location | enter city | current city | city, state | current location | your city | your location | city name"
 
 # ── Screening answers ─────────────────────────────────────────────────────────
 # Employer-specific Q&A. Checked after prefill.

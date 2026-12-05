@@ -24,13 +24,13 @@ listener.py serialises calls — never run concurrently with scrape_linkedin_job
 
 import argparse
 import json
-import os
+import re
 import sys
 import time
-import urllib.request
 from pathlib import Path
 
 from check_applied import application_status, visible
+from form_fields import fill_fields
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
@@ -67,7 +67,7 @@ _STOP_WORDS = {
 
 def _alias_words(alias: str) -> list[str]:
     """Split alias into meaningful words, excluding stop words and short tokens."""
-    return [w for w in alias.strip().lower().split() if w not in _STOP_WORDS and len(w) > 2]
+    return [w for w in re.findall(r"\w+", alias.casefold()) if w not in _STOP_WORDS and len(w) > 2]
 
 
 def _word_set(text: str) -> set[str]:
@@ -87,74 +87,27 @@ def keyword_match(label: str, profile: dict) -> str | None:
     fires when ALL words appear in the label — no exact phrase required.
     Checks `prefill` first, then `screening_answers`.
     """
-    label_words = set(_alias_words(label))
+    # Exact wording is required for facts whose scope changes the answer.
+    tokens = lambda text: tuple(re.findall(r"\w+", text.casefold()))
+    question = tokens(label)
+    sensitive = {"authorized", "authorised", "authorization", "visa", "sponsorship",
+                 "salary", "pay", "experience", "right", "not", "without", "never"}
+    candidates = []
     for section in ("prefill", "screening_answers"):
-        for keyword, answer in profile.get(section, {}).items():
-            for alias in keyword.split("|"):
-                words = _alias_words(alias)
-                if words and all(w in label_words for w in words):
-                    return str(answer)
-    return None
-
-
-def claude_answer(question: str, profile: dict) -> str | None:
-    """Ask Claude Haiku for a short professional answer. Returns None on any failure."""
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not api_key:
+        for aliases, answer in profile.get(section, {}).items():
+            for alias in aliases.split("|"):
+                phrase = tokens(alias)
+                exact = phrase == question
+                if not exact and (set(question) | set(phrase)) & sensitive:
+                    continue
+                if phrase and any(question[i:i+len(phrase)] == phrase for i in range(len(question))):
+                    candidates.append(((exact, len(phrase)), str(answer)))
+    if not candidates:
         return None
-    summary = profile.get("summary", "IT support and full-stack development background")
-    payload = json.dumps({
-        "model":      "claude-haiku-4-5-20251001",
-        "max_tokens": 120,
-        "messages": [{
-            "role":    "user",
-            "content": (
-                f"Answer this LinkedIn Easy Apply screening question in 1-2 sentences. "
-                f"Be concise and professional.\n\n"
-                f"Question: {question}\n\n"
-                f"Background: {summary}"
-            ),
-        }],
-    }).encode()
-    req = urllib.request.Request(
-        "https://api.anthropic.com/v1/messages",
-        data=payload,
-        headers={
-            "x-api-key":         api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type":      "application/json",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            data = json.loads(resp.read())
-            return data["content"][0]["text"].strip()
-    except Exception as e:
-        print(f"Claude API fallback failed: {e}", file=sys.stderr)
-        return None
+    best = max(rank for rank, _ in candidates)
+    answers = {answer for rank, answer in candidates if rank == best}
+    return answers.pop() if len(answers) == 1 else None
 
-
-def answer_text_input(label: str, profile: dict) -> str | None:
-    """Try keyword match, then Claude, return None if neither works.
-    Returns "" for fields explicitly set to blank (optional fields to skip).
-    """
-    ans = keyword_match(label, profile)
-    if ans is not None:   # "" means "leave blank, don't block"
-        return ans
-    return claude_answer(label, profile)
-
-
-def _is_required(inp, page) -> bool:
-    """Return True if the input is marked required by LinkedIn."""
-    if inp.get_attribute("required") or inp.get_attribute("aria-required") == "true":
-        return True
-    inp_id = inp.get_attribute("id") or ""
-    if inp_id:
-        label_el = page.query_selector(f"label[for='{inp_id}']")
-        if label_el and "*" in (label_el.inner_text() or ""):
-            return True
-    return False
 
 
 MODAL_SEL = (
@@ -171,43 +124,7 @@ SUCCESS_SEL = (
 )
 
 
-def _autocomplete_words(profile: dict) -> set:
-    """Build the set of trigger words for autocomplete fields from profile.yml."""
-    words = set()
-    for alias_group in profile.get("autocomplete", []):
-        for alias in str(alias_group).split("|"):
-            words.update(_alias_words(alias))
-    return words
-
-
-def _fill_with_autocomplete(inp, value: str, page, autocomplete_kw: set) -> None:
-    """Fill a text input; if its label matches an autocomplete field defined in
-    profile.yml, type character-by-character and pick the first suggestion."""
-    inp_id   = inp.get_attribute("id") or ""
-    label_el = page.query_selector(f"label[for='{inp_id}']") if inp_id else None
-    label    = (label_el.inner_text() if label_el else inp.get_attribute("aria-label") or "").lower()
-    is_autocomplete = bool(set(_alias_words(label)) & autocomplete_kw)
-
-    inp.fill("")
-    if is_autocomplete:
-        inp.type(value, delay=60)
-        time.sleep(1.2)
-        # accept first autocomplete suggestion if a dropdown appeared
-        suggestion = page.query_selector(
-            "[role='option'], [role='listbox'] li, .basic-typeahead__selectable"
-        )
-        if suggestion:
-            suggestion.click()
-        else:
-            page.keyboard.press("ArrowDown")
-            time.sleep(0.3)
-            page.keyboard.press("Enter")
-    else:
-        inp.fill(value)
-    time.sleep(0.3)
-
-
-def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[str, str]:
+def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path=None) -> tuple[str, str]:
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns (status, notes) where status is one of
@@ -215,7 +132,6 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
     """
     modal_ever_seen    = False
     prev_modal_text    = ""
-    autocomplete_kw    = _autocomplete_words(profile)
 
     for _page_num in range(max_pages):
         time.sleep(STEP_PAUSE_S)
@@ -262,106 +178,9 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6) -> tuple[st
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 
-        # ── Phone ────────────────────────────────────────────────────────────
-        phone_input = modal.query_selector(
-            "input[id*='phoneNumber'], input[name*='phoneNumber']"
-        )
-        if phone_input and not phone_input.input_value() and phone:
-            phone_input.fill(phone)
-            time.sleep(0.4)
-
-        # ── Radio / checkbox groups ───────────────────────────────────────────
-        for fieldset in modal.query_selector_all("fieldset"):
-            # Resume selection step — click the first radio label to pick the uploaded resume
-            if fieldset.query_selector("[componentkey='easyApplyUploadedResumeRef']"):
-                label = fieldset.query_selector("label")
-                if label:
-                    label.click()
-                    time.sleep(0.5)
-                continue
-            legend = fieldset.query_selector("legend")
-            question_text = legend.inner_text().strip() if legend else ""
-            if not question_text:
-                first_radio = fieldset.query_selector("input[type='radio'][aria-label]")
-                question_text = first_radio.get_attribute("aria-label") or "" if first_radio else ""
-            if not question_text:
-                continue
-            radios = fieldset.query_selector_all("input[type='radio']")
-            already_checked = any(r.is_checked() for r in radios)
-            if already_checked:
-                continue
-            answer_val = keyword_match(question_text, profile)
-            if answer_val:
-                av_words = _word_set(answer_val)
-                target = None
-                for lbl in fieldset.query_selector_all("label"):
-                    if av_words and av_words <= _word_set(lbl.inner_text()):
-                        target = lbl
-                        break
-                if target:
-                    target.click()
-                    time.sleep(0.3)
-                    continue
-            # no keyword match and nothing checked — click the first label to unblock
-            first_label = fieldset.query_selector("label")
-            if first_label:
-                first_label.click()
-                time.sleep(0.3)
-
-        # ── Dropdowns ─────────────────────────────────────────────────────────
-        for select in modal.query_selector_all("select"):
-            sel_id    = select.get_attribute("id") or ""
-            label_el  = (page.query_selector(f"label[for='{sel_id}']") if sel_id else None)
-            q_text    = label_el.inner_text().strip() if label_el else ""
-            answer_val = keyword_match(q_text, profile) if q_text else None
-            current_val = select.input_value()
-            if answer_val:
-                try:
-                    select.select_option(label=answer_val, timeout=5000)
-                except Exception:
-                    try:
-                        select.select_option(value=answer_val.lower(), timeout=5000)
-                    except Exception:
-                        pass
-                time.sleep(0.3)
-            elif not current_val:
-                # required dropdown with no keyword match — pick first non-empty option
-                options = select.query_selector_all("option")
-                for opt in options:
-                    val = opt.get_attribute("value") or ""
-                    if val and val != "Select an option":
-                        select.select_option(value=val, timeout=3000)
-                        time.sleep(0.3)
-                        break
-
-        # ── Text inputs / textareas ───────────────────────────────────────────
-        for inp in modal.query_selector_all(
-            "input[type='text']:not([id*='phone']):not([id*='Phone']), textarea"
-        ):
-            if inp.input_value():
-                continue
-            inp_id   = inp.get_attribute("id") or ""
-            label_el = (page.query_selector(f"label[for='{inp_id}']") if inp_id else None)
-            q_text   = label_el.inner_text().strip() if label_el else ""
-            if not q_text:
-                q_text = (inp.get_attribute("aria-label") or
-                          inp.get_attribute("placeholder") or "")
-            if not q_text:
-                continue
-            answer = answer_text_input(q_text, profile)
-            minlen = int(inp.get_attribute("minlength") or 0)
-            if answer is None:
-                if _is_required(inp, page):
-                    fallback = "NA" if minlen <= 2 else (profile.get("summary") or "NA")
-                    if len(fallback) < minlen:
-                        fallback = (fallback + " " + (profile.get("summary") or ""))[:minlen]
-                    inp.fill(fallback)
-                    time.sleep(0.3)
-                # optional and unanswerable — leave blank
-            elif answer:
-                fill_val = answer if len(answer) >= minlen else answer + " " + (profile.get("summary") or "")
-                fill_val = fill_val[:int(inp.get_attribute("maxlength") or len(fill_val))]
-                _fill_with_autocomplete(inp, fill_val, page, autocomplete_kw)
+        issues = fill_fields(modal, page, profile, phone, keyword_match, resume_path)
+        if issues:
+            return "needs-review", "Missing or invalid fields: " + "; ".join(issues)[:440]
 
         # ── Advance / submit ──────────────────────────────────────────────────
         submit_btn = modal.query_selector(
@@ -449,7 +268,7 @@ def main() -> None:
             easy_btn.click()
             time.sleep(2)
 
-            status, notes = handle_form(page, args.phone, profile, args.max_pages)
+            status, notes = handle_form(page, args.phone, profile, args.max_pages, resume_path)
             if status == "applied":
                 page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
                 time.sleep(2.5)
