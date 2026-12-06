@@ -60,27 +60,28 @@ def _output_schema(field, preset_ids, choice_ids):
         schema["required"].append("selected_option_ids")
     else:
         answer_type = "number" if field.get("answer_format") == "number" or field.get("type") in ("number", "range") else "string"
-        scalar_types = ["number", "null"] if answer_type == "number" else ["string", "number", "boolean", "null"]
+        scalar_types = [answer_type, "null"]
         schema["properties"]["answer"] = {"type": scalar_types}
         schema["required"].append("answer")
     return schema
 
 
-def _same_scalar(left, right):
+def _same_scalar(left, right, answer_type):
     """Check that the emitted scalar is the value in the selected preset."""
-    if isinstance(left, bool) or isinstance(right, bool):
-        return isinstance(left, bool) and isinstance(right, bool) and left is right
-    try:
-        left_number, right_number = Decimal(str(left)), Decimal(str(right))
-        if left_number.is_finite() and right_number.is_finite():
-            return left_number == right_number
-    except (InvalidOperation, TypeError, ValueError):
-        pass
-    if isinstance(left, str) and isinstance(right, str):
-        if left.strip().casefold() in ("yes", "no") and right.strip().casefold() in ("yes", "no"):
-            return left.strip().casefold() == right.strip().casefold()
-        return left.strip() == right.strip()
-    return False
+    if answer_type == "number":
+        if isinstance(left, bool) or isinstance(right, bool):
+            return False
+        try:
+            left_number, right_number = Decimal(str(left)), Decimal(str(right))
+            return left_number.is_finite() and right_number.is_finite() and left_number == right_number
+        except (InvalidOperation, TypeError, ValueError):
+            return False
+    if not isinstance(left, str):
+        return False
+    expected = str(right).strip()
+    if expected.casefold() in ("yes", "no", "true", "false"):
+        return left.strip().casefold() == expected.casefold()
+    return left.strip() == expected
 
 
 def preset_bank(profile):
@@ -332,7 +333,8 @@ def _select(question, serialized, choices, serialized_field=None):
         emitted_answer = result.get("answer")
         if isinstance(emitted_answer, str):
             emitted_answer = clean_text(emitted_answer, 4000)
-        if not _same_scalar(emitted_answer, answer):
+        expected_answer_type = "number" if field.get('answer_format') == 'number' or field.get('type') in ("number", "range") else "string"
+        if not _same_scalar(emitted_answer, answer, expected_answer_type):
             return {"reason": "Ollama scalar answer does not match the selected preset"}
         value = str(answer)
         if field["type"] in ("number", "range"):
