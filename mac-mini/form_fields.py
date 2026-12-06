@@ -252,21 +252,11 @@ def control_value(control):
     return control.evaluate("e => ('value' in e ? e.value : (e.innerText || e.textContent || '')).trim()")
 
 
-def configured_value(question, kind, profile, phone, lookup):
+def configured_value(question, kind, profile, phone, lookup, autocomplete=False):
     if kind == 'tel' or words(question) & {'phone', 'telephone', 'mobile'} and 'country' not in words(question):
         return phone or None
-    keys = words(question)
-    if keys & {'email', 'e-mail'}:
-        return profile.get('email') or lookup(question, profile)
-    if keys & {'location', 'city'} and not keys & {'work', 'preferred', 'office', 'remote', 'relocation'}:
-        return profile.get('location') or lookup(question, profile)
-    if keys <= {'full', 'name', 'your', 'legal', 'first', 'last'} and 'name' in keys:
-        name = profile.get('name', '')
-        if 'first' in keys:
-            return name.split()[0] if name else None
-        if 'last' in keys:
-            return name.split()[-1] if name else None
-        return name or None
+    if autocomplete and words(question) & {'location', 'city'}:
+        return profile.get('location') or None
     return lookup(question, profile)
 
 
@@ -390,7 +380,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             continue
 
         is_autocomplete = control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both')
-        answer = configured_value(question, kind, profile, phone, lookup)
+        answer = configured_value(question, kind, profile, phone, lookup, autocomplete=is_autocomplete)
         if is_autocomplete:
             answer = _preferred_autocomplete_value(question, profile, answer)
         if answer is not None and ANSWER_SOURCES.get(question) in (None, 'none'):
