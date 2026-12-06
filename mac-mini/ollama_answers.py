@@ -18,9 +18,8 @@ BASE_SCHEMA = {
         "field_id": {"type": "string"},
         "preset_key": {"type": ["string", "null"]},
         "needs_review": {"type": "boolean"},
-        "reason": {"type": "string"},
     },
-    "required": ["field_id", "preset_key", "needs_review", "reason"],
+    "required": ["field_id", "preset_key", "needs_review"],
     "additionalProperties": False,
 }
 MAX_OLLAMA_REQUEST_BYTES = 2_000_000
@@ -296,15 +295,12 @@ def _select(question, serialized, choices, serialized_field=None):
         if not isinstance(result, dict):
             return {"reason": "Ollama returned an invalid response"}
         expected_keys = set(schema["required"])
-        if set(result) != expected_keys or type(result.get("needs_review")) is not bool or not isinstance(result.get("reason"), str):
+        if set(result) != expected_keys or type(result.get("needs_review")) is not bool:
             return {"reason": "Ollama response does not match the required JSON contract"}
         if result.get("field_id") != field["field_id"]:
             return {"reason": "Response belongs to a different field"}
-        response_reason = clean_text(result["reason"], 300)
-        if not response_reason:
-            return {"reason": "Ollama supplied no supporting reason"}
         if result.get("needs_review") is not False:
-            return {"reason": response_reason or "Ollama could not validate an answer from the presets"}
+            return {"reason": "Ollama could not validate an answer from the presets"}
         key = result.get("preset_key")
         if not isinstance(key, str) or key not in presets:
             return {"reason": "Ollama selected an unknown preset ID"}
