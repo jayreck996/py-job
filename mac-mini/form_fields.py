@@ -1,10 +1,11 @@
 """Fill application controls from configured facts and report unresolved fields."""
-from field_contract import describe, radio_record, custom_radio_record, check_radio, field_record, validate_value
+from field_contract import (describe, radio_record, checkbox_group_record, custom_radio_record,
+                            custom_checkbox_group_record, check_radio, field_record, validate_value)
 
 import re
 import json
 from pathlib import Path
-from ollama_answers import select_answer, select_choice, UNANSWERABLE, DECISIONS
+from ollama_answers import select_answer, select_choice, select_option_ids, UNANSWERABLE, DECISIONS
 
 FORM_DIAGNOSTICS = []
 ANSWER_SOURCES = {}
@@ -59,6 +60,7 @@ def _field_has_issue(question, issues):
 def _capture_fields(modal, page_num, issues=()):
     """Capture field metadata and fill outcomes without recording free-text values."""
     seen_radios = set()
+    seen_checkbox_groups = set()
     try:
         controls = modal.query_selector_all('input, textarea, select')
     except Exception:
@@ -87,22 +89,31 @@ def _capture_fields(modal, page_num, issues=()):
                 _record_field(field, page_num, selected is not None, selected,
                               not issue and not validation_message, issue, validation_message)
                 continue
+            if kind == 'checkbox':
+                group_handle = control.evaluate_handle("e => e.closest('fieldset,[role=group]')")
+                group = group_handle.as_element()
+                group_controls = group.query_selector_all("input[type='checkbox']") if group else []
+                if len(group_controls) > 1:
+                    field = checkbox_group_record(group_controls)
+                    if field['field_id'] in seen_checkbox_groups:
+                        continue
+                    seen_checkbox_groups.add(field['field_id'])
+                    selected = [option['label'] for option, checkbox in zip(field['options'], group_controls)
+                                if checkbox.is_checked()]
+                    issue = _field_has_issue(field['question'], issues)
+                    _record_field(field, page_num, bool(selected), ', '.join(selected) or None,
+                                  not issue, issue)
+                    continue
 
             question = label(control)
             field = describe(control, question)
             selected = None
             has_value = False
             if control.evaluate("e => e.tagName === 'SELECT'"):
-                options = []
-                for option in control.query_selector_all('option'):
-                    if option.get_attribute('value') == '' or option.is_disabled():
-                        continue
-                    item = {'id': f'o{len(options)}', 'label': option.inner_text().strip()[:100]}
-                    options.append(item)
-                    if option.is_selected():
-                        selected = item['label']
-                field['options'] = options[:12]
-                has_value = selected is not None
+                selected = [option.inner_text().strip() for option in control.query_selector_all('option')
+                            if option.is_selected() and option.get_attribute('value') != '' and not option.is_disabled()]
+                selected = ', '.join(selected) or None
+                has_value = bool(selected)
             elif kind == 'checkbox':
                 has_value = control.is_checked()
                 selected = 'Checked' if has_value else None
@@ -148,6 +159,20 @@ def _capture_fields(modal, page_num, issues=()):
                     _record_field(field, page_num, selected is not None, selected,
                                   not issue and not validation_message, issue, validation_message)
                 continue
+            if role == 'checkbox':
+                field = custom_checkbox_group_record(control)
+                if len(field['options']) > 1:
+                    marker = field['field_id']
+                    if marker in seen_custom:
+                        continue
+                    seen_custom.add(marker)
+                    selected_indices = field.pop('selected_indices', [])
+                    selected = [field['options'][index]['label'] for index in selected_indices]
+                    issue = _field_has_issue(field['question'], issues)
+                    _record_field(field, page_num, bool(selected), ', '.join(selected) or None,
+                                  not issue, issue)
+                    continue
+                field.pop('selected_indices', None)
             question = label(control)
             field = field_record(question, role, required=required(control))
             selected = control.get_attribute('aria-valuetext') or control.get_attribute('data-value')
@@ -234,6 +259,30 @@ def configured_value(question, kind, profile, phone, lookup):
     return None
 
 
+def _dedupe_option_controls(controls):
+    """Drop duplicate autocomplete wrappers/labels while keeping their live element handles."""
+    records, handles, seen_labels, seen_ids = [], [], set(), set()
+    for control in controls:
+        try:
+            label_text = re.sub(r'\s+', ' ', control.inner_text()).strip()
+            if not label_text:
+                continue
+            data_value = control.get_attribute('data-value') or ''
+            key = (label_text.casefold(), data_value)
+            if key in seen_labels:
+                continue
+            option_id = control.get_attribute('id') or f'o{len(records)}'
+            if option_id in seen_ids:
+                option_id = f'{option_id}-{len(records)}'
+            seen_labels.add(key)
+            seen_ids.add(option_id)
+            records.append({'id': option_id, 'label': label_text, 'value': data_value})
+            handles.append(control)
+        except Exception:
+            continue
+    return records, handles
+
+
 def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, deterministic_lookup=None):
     issues = []
     # Existing uploaded CV selections remain untouched.
@@ -252,6 +301,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
         elif upload and required(upload):
             issues.append('Resume: no uploaded CV or replacement file available')
 
+    seen_checkbox_groups = set()
     for control in modal.query_selector_all("input, textarea, select"):
         kind = (control.get_attribute('type') or '').lower()
         if kind in ('hidden', 'file', 'radio', 'submit', 'button', 'reset', 'image', 'password') or not control.is_visible() or control.is_disabled():
@@ -259,7 +309,80 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
                 issues.append(f'{label(control)}: password fields require dedicated secure handling')
             continue
         question = label(control)
+        if control.evaluate("e => e.tagName === 'SELECT'"):
+            field = describe(control, question)
+            options = field['options']
+            multiple = control.evaluate('e => e.multiple')
+            current_values = control.evaluate("e => [...e.selectedOptions].filter(o => o.value !== '').map(o => o.value)")
+            if current_values:
+                continue
+            choices = [item['label'] for item in options]
+            answer = configured_value(question, kind, profile, phone, deterministic_lookup or lookup)
+            selected_ids = []
+            if multiple and isinstance(answer, (list, tuple, set)):
+                for value in answer:
+                    index = matching_option(value, choices)
+                    if index is not None:
+                        selected_ids.append(options[index]['id'])
+                if len(selected_ids) != len(answer):
+                    selected_ids = []
+            elif not multiple and answer is not None:
+                index = matching_option(answer, choices)
+                if index is not None:
+                    selected_ids = [options[index]['id']]
+            if not selected_ids:
+                selected_ids = select_option_ids(question, options, profile, 'select', field, multiple=multiple) or []
+                if selected_ids:
+                    ANSWER_SOURCES[question] = 'ollama'
+            elif ANSWER_SOURCES.get(question) is None:
+                ANSWER_SOURCES[question] = 'preset'
+            option_by_id = {item['id']: item for item in options}
+            values = [option_by_id[option_id].get('value', '') for option_id in selected_ids if option_id in option_by_id]
+            if values:
+                if multiple:
+                    control.select_option(values=values)
+                else:
+                    control.select_option(value=values[0])
+            elif required(control):
+                issues.append(f'{question}: choose from ' + ', '.join(choices))
+            continue
         if kind == 'checkbox':
+            group_handle = control.evaluate_handle("e => e.closest('fieldset,[role=group]')")
+            group = group_handle.as_element()
+            group_controls = group.query_selector_all("input[type='checkbox']") if group else []
+            if len(group_controls) > 1:
+                field = checkbox_group_record(group_controls)
+                marker = field['field_id']
+                if marker in seen_checkbox_groups:
+                    continue
+                seen_checkbox_groups.add(marker)
+                if any(item.is_checked() for item in group_controls):
+                    continue
+                question = field['question']
+                options = field['options']
+                answer = (deterministic_lookup or lookup)(question, profile)
+                selected_ids = []
+                if isinstance(answer, (list, tuple, set)):
+                    labels = [item['label'] for item in options]
+                    for value in answer:
+                        index = matching_option(value, labels)
+                        if index is not None:
+                            selected_ids.append(options[index]['id'])
+                    if len(selected_ids) != len(answer):
+                        selected_ids = []
+                if not selected_ids:
+                    selected_ids = select_option_ids(question, options, profile, 'checkbox', field, multiple=True) or []
+                    if selected_ids:
+                        ANSWER_SOURCES[question] = 'ollama'
+                elif ANSWER_SOURCES.get(question) is None:
+                    ANSWER_SOURCES[question] = 'preset'
+                selected_ids = set(selected_ids)
+                for index, item in enumerate(options):
+                    if item['id'] in selected_ids:
+                        group_controls[index].check()
+                if not selected_ids and field['required']:
+                    issues.append(f'{question}: choose one or more options')
+                continue
             answer = lookup(question, profile)
             truth = words(answer) if answer is not None else set()
             should_check = truth in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'})
@@ -272,28 +395,6 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
                 issues.append(f'{question}: required checkbox needs an explicit answer')
             continue
         if control.input_value().strip() and control.get_attribute('aria-autocomplete') not in ('list', 'both') and control.get_attribute('role') != 'combobox':
-            continue
-        if control.evaluate("e => e.tagName === 'SELECT'"):
-            choices = [o.inner_text() for o in control.query_selector_all('option')
-                       if o.get_attribute('value') != '' and not o.is_disabled()]
-            field = describe(control, question)
-            answer = configured_value(question, kind, profile, phone, deterministic_lookup or lookup)
-            index = matching_option(answer, choices) if answer is not None else None
-            if index is None:
-                answer = select_choice(question, choices, profile, 'select', field)
-                index = matching_option(answer, choices) if answer is not None else None
-                if index is not None:
-                    ANSWER_SOURCES[question] = 'ollama'
-            elif ANSWER_SOURCES.get(question) is None:
-                ANSWER_SOURCES[question] = 'preset'
-            if answer is not None and index is None:
-                ANSWER_SOURCES.setdefault(question, 'none')
-            if index is None and required(control):
-                issues.append(f"{question}: choose from " + ", ".join(choices))
-            if index is not None:
-                options = control.query_selector_all('option')
-                candidates = [o for o in options if o.get_attribute('value') != '' and not o.is_disabled()]
-                control.select_option(value=candidates[index].get_attribute('value') or candidates[index].inner_text())
             continue
 
         is_autocomplete = control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both')
@@ -321,30 +422,34 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
             control.type(answer, delay=80)
             page.wait_for_timeout(2500)
             list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
-            suggestions = page.query_selector_all('[role="option"]')
+            suggestions = []
             if list_id:
-                suggestions = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles()
-            suggestions = [s for s in suggestions if s.is_visible()]
-            if not suggestions and words(question) & {'city', 'location'}:
-                suggestions = page.get_by_text(profile.get('location', answer), exact=True).element_handles()
-                suggestions = [s for s in suggestions if s.is_visible()]
-            suggestion_labels = [s.inner_text() for s in suggestions]
-            index = matching_option(answer, suggestion_labels)
-            if index is None:
-                selected = select_choice(question, suggestion_labels, profile, 'combobox',
-                                         describe(control, question))
-                index = suggestion_labels.index(selected) if selected in suggestion_labels else None
-                if index is not None:
-                    ANSWER_SOURCES[question] = 'ollama'
-            if index is None and words(question) & {'city', 'location'}:
-                index = matching_option(profile.get('location', ''), [s.inner_text() for s in suggestions])
-            if index is None and suggestions and words(question) & {'city', 'location'}:
-                exact = [i for i, suggestion in enumerate(suggestions)
-                         if words(suggestion.inner_text()) == words(profile.get('location', ''))]
-                if exact:
-                    index = exact[-1]
+                container = page.locator('[id=' + json.dumps(list_id) + ']')
+                suggestions = container.locator('[role="option"]').element_handles()
+                if not suggestions:
+                    suggestions = container.locator('li').element_handles()
+            else:
+                suggestions = page.query_selector_all('[role="option"]')
+            suggestions = [s for s in suggestions if s.is_visible() and s.get_attribute('aria-disabled') != 'true']
+            option_records, suggestions = _dedupe_option_controls(suggestions)
+            option_labels = [item['label'] for item in option_records]
+            selected_ids = []
+            index = matching_option(answer, option_labels)
             if index is not None:
-                suggestions[index].click()
+                selected_ids = [option_records[index]['id']]
+            elif option_records:
+                selected_ids = select_option_ids(question, option_records, profile, 'combobox', field) or []
+                if selected_ids:
+                    ANSWER_SOURCES[question] = 'ollama'
+            if not selected_ids and words(question) & {'city', 'location'}:
+                exact = [i for i, option in enumerate(option_records)
+                         if words(option['label']) == words(profile.get('location', answer))]
+                if len(exact) == 1:
+                    selected_ids = [option_records[exact[0]]['id']]
+            selected_id = selected_ids[0] if selected_ids else None
+            selected_index = next((i for i, item in enumerate(option_records) if item['id'] == selected_id), None)
+            if selected_index is not None:
+                suggestions[selected_index].click()
             else:
                 issues.append(f'{question}: no matching autocomplete suggestion')
 
@@ -365,12 +470,12 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
         options = [option['label'] for option in field['options']]
         answer = (deterministic_lookup or lookup)(question, profile)
         index = matching_option(answer, options) if answer is not None else None
-        choice = None
+        selected_ids = [field['options'][index]['id']] if index is not None else []
         if index is None:
-            choice = select_choice(question, options, profile, "radio", field)
-            index = options.index(choice) if choice in options else None
+            selected_ids = select_option_ids(question, field['options'], profile, 'radio', field) or []
+            index = next((i for i, option in enumerate(field['options']) if option['id'] in selected_ids), None)
         if index is not None:
-            ANSWER_SOURCES[question] = 'ollama' if choice is not None else ('preset' if answer is not None else 'profile')
+            ANSWER_SOURCES[question] = 'ollama' if answer is None else 'preset'
             check_radio(group[index])
         else:
             ANSWER_SOURCES.setdefault(question, 'ollama' if any(item.get('question') == question for item in DECISIONS) else 'none')
@@ -433,24 +538,31 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
                 control.click()
                 page.wait_for_timeout(300)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
-                options = page.locator('[id=' + json.dumps(list_id) + '] [role="option"], [id=' + json.dumps(list_id) + '] li').element_handles() if list_id else modal.query_selector_all('[role="option"]')
+                options = []
+                if list_id:
+                    container = page.locator('[id=' + json.dumps(list_id) + ']')
+                    options = container.locator('[role="option"]').element_handles()
+                    if not options:
+                        options = container.locator('li').element_handles()
+                else:
+                    options = modal.query_selector_all('[role="option"]')
                 options = [option for option in options if option.is_visible() and option.get_attribute('aria-disabled') != 'true']
-                option_labels = [option.inner_text() for option in options]
+                option_records, options = _dedupe_option_controls(options)
+                option_labels = [option['label'] for option in option_records]
                 index = matching_option(answer, option_labels) if answer is not None else None
-                selected = None
+                selected_ids = [option_records[index]['id']] if index is not None else []
                 if index is None:
-                    selected = select_choice(question, option_labels, profile, "combobox",
-                                             field_context_for(control, question))
-                    index = option_labels.index(selected) if selected in option_labels else None
+                    selected_ids = select_option_ids(question, option_records, profile, 'combobox',
+                                                     describe(control, question)) or []
+                    index = next((i for i, option in enumerate(option_records) if option['id'] in selected_ids), None)
                 if index is not None:
-                    ANSWER_SOURCES[question] = 'ollama' if selected is not None else ('preset' if answer is not None else 'profile')
-                if index is None:
+                    ANSWER_SOURCES[question] = 'ollama' if answer is None else 'preset'
+                    options[index].click()
+                    control.evaluate("e => e.setAttribute('data-pyjob-filled','true')")
+                else:
                     if required(control):
                         issues.append(f'{question}: no unique matching option')
                     page.keyboard.press('Escape')
-                else:
-                    options[index].click()
-                    control.evaluate("e => e.setAttribute('data-pyjob-filled','true')")
             elif role == 'radio':
                 field = custom_radio_record(control)
                 question = field['question']
@@ -463,32 +575,65 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
                 radio_controls = element.query_selector_all('[role="radio"]') if element else [control]
                 if any(item.get_attribute('aria-checked') == 'true' or item.get_attribute('aria-selected') == 'true' for item in radio_controls):
                     continue
-                option_labels = [item.get_attribute('aria-label') or item.inner_text().strip() for item in radio_controls]
+                option_records = field['options']
+                option_labels = [item['label'] for item in option_records]
                 answer = deterministic_lookup(question, profile)
                 index = matching_option(answer, option_labels) if answer is not None else None
-                selected = None
+                selected_ids = [option_records[index]['id']] if index is not None else []
                 if index is None:
-                    selected = select_choice(question, option_labels, profile, 'radio', field)
-                    index = option_labels.index(selected) if selected in option_labels else None
+                    selected_ids = select_option_ids(question, option_records, profile, 'radio', field) or []
+                    index = next((i for i, option in enumerate(option_records) if option['id'] in selected_ids), None)
                 if index is not None:
                     radio_controls[index].click()
-                    ANSWER_SOURCES[question] = 'ollama' if selected is not None else ('preset' if answer is not None else 'profile')
+                    ANSWER_SOURCES[question] = 'ollama' if answer is None else 'preset'
                 elif field['required']:
                     issues.append(f'{question}: choose from ' + ', '.join(option_labels))
             elif role == 'checkbox':
-                question = label(control)
-                answer = lookup(question, profile)
-                truth = words(answer) if answer is not None else set()
-                checked = control.get_attribute('aria-checked') == 'true'
-                if truth in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'}) and not checked:
-                    control.click()
-                    ANSWER_SOURCES[question] = ANSWER_SOURCES.get(question, 'preset')
-                elif truth in ({'no'}, {'false'}, {'disagree'}, {'unchecked'}) and checked:
-                    control.click()
-                    ANSWER_SOURCES[question] = ANSWER_SOURCES.get(question, 'preset')
-                elif truth not in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'},
-                                   {'no'}, {'false'}, {'disagree'}, {'unchecked'}) and required(control):
-                    issues.append(f'{question}: requires a configured answer')
+                field = custom_checkbox_group_record(control)
+                question = field['question']
+                if len(field['options']) > 1:
+                    marker = field['field_id']
+                    if marker in seen_custom_radios:
+                        continue
+                    seen_custom_radios.add(marker)
+                    group_handle = control.evaluate_handle("e => e.closest('[role=group],fieldset') || e.parentElement")
+                    element = group_handle.as_element()
+                    boxes = element.query_selector_all('[role="checkbox"]') if element else [control]
+                    if field.get('selected_indices'):
+                        continue
+                    answer = deterministic_lookup(question, profile)
+                    option_labels = [item['label'] for item in field['options']]
+                    selected_ids = []
+                    if isinstance(answer, (list, tuple, set)):
+                        for value in answer:
+                            index = matching_option(value, option_labels)
+                            if index is not None:
+                                selected_ids.append(field['options'][index]['id'])
+                        if len(selected_ids) != len(answer):
+                            selected_ids = []
+                    if not selected_ids:
+                        selected_ids = select_option_ids(question, field['options'], profile, 'checkbox', field, multiple=True) or []
+                    for index, option in enumerate(field['options']):
+                        if option['id'] in selected_ids:
+                            boxes[index].click()
+                    if selected_ids:
+                        ANSWER_SOURCES[question] = 'ollama' if answer is None else 'preset'
+                    elif field['required']:
+                        issues.append(f'{question}: choose one or more options')
+                else:
+                    question = label(control)
+                    answer = lookup(question, profile)
+                    truth = words(answer) if answer is not None else set()
+                    checked = control.get_attribute('aria-checked') == 'true'
+                    if truth in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'}) and not checked:
+                        control.click()
+                        ANSWER_SOURCES[question] = ANSWER_SOURCES.get(question, 'preset')
+                    elif truth in ({'no'}, {'false'}, {'disagree'}, {'unchecked'}) and checked:
+                        control.click()
+                        ANSWER_SOURCES[question] = ANSWER_SOURCES.get(question, 'preset')
+                    elif truth not in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'},
+                                       {'no'}, {'false'}, {'disagree'}, {'unchecked'}) and required(control):
+                        issues.append(f'{question}: requires a configured answer')
         page.wait_for_timeout(150)
         if modal.evaluate("e => e.innerHTML") == before:
             _capture_fields(modal, page_num, issues)

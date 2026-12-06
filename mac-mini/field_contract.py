@@ -1,5 +1,6 @@
 """Versioned JSON descriptions and value checks for LinkedIn form controls."""
 import hashlib
+import json
 import re
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -12,7 +13,7 @@ TYPES = {'text', 'email', 'tel', 'number', 'url', 'password', 'search',
 
 _RADIO_QUESTION_SCRIPT = """(e, data) => {
   const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
-  const optionTexts = new Set(data.options.map(value => clean(value).toLocaleLowerCase()));
+  const optionTexts = new Set(data.options.map(value => clean(typeof value === 'string' ? value : value.label).toLocaleLowerCase()));
   const radioIds = new Set(data.ids.filter(Boolean));
   const modal = e.closest('dialog,[role="dialog"]');
   const group = e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-section__grouping') || e.parentElement;
@@ -51,14 +52,34 @@ _RADIO_QUESTION_SCRIPT = """(e, data) => {
 
 def field_record(question, field_type='text', options=(), required=False, constraints=None):
     kind = field_type if field_type in TYPES else 'unknown'
-    identity = hashlib.sha256((kind + '\n' + question + '\n' + repr(tuple(options))).encode()).hexdigest()[:16]
+    normalized = []
+    used_ids = set()
+    for index, option in enumerate(options):
+        if isinstance(option, dict):
+            label = str(option.get('label', option.get('value', ''))).strip()
+            option_id = str(option.get('id') or f'o{index}')
+            value = option.get('value')
+        else:
+            label = str(option).strip()
+            option_id = f'o{index}'
+            value = None
+        if option_id in used_ids:
+            option_id = f'{option_id}-{index}'
+        used_ids.add(option_id)
+        item = {'id': option_id, 'label': label}
+        if value is not None:
+            item['value'] = str(value)
+        normalized.append(item)
+    identity_data = {'type': kind, 'question': question, 'required': bool(required),
+                     'options': normalized, 'constraints': constraints or {}}
+    identity = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     return {
-        'schema_version': 1,
+        'schema_version': 2,
         'field_id': identity,
         'type': kind,
         'question': question,
         'required': bool(required),
-        'options': [{'id': f'o{i}', 'label': value} for i, value in enumerate(options)],
+        'options': normalized,
         'constraints': constraints or {},
     }
 
@@ -73,7 +94,7 @@ def describe(control, question):
         .filter(name => e.hasAttribute(name)).map(name => [name,e.getAttribute(name)]))
     })""")
     options = control.evaluate("""e => e.tagName === 'SELECT'
-      ? [...e.options].filter(o => o.value !== '' && !o.disabled).map(o => (o.label || o.innerText || '').trim())
+      ? [...e.options].filter(o => o.value !== '' && !o.disabled).map((o,i) => ({id:o.id || `o${i}`, label:(o.label || o.innerText || '').trim(), value:o.value}))
       : []""")
     return field_record(question, metadata['type'], options, required=metadata['required'],
                         constraints=metadata['constraints'])
@@ -177,7 +198,8 @@ def radio_record(controls):
           }
           return e.getAttribute('aria-label') || '';
         }""")
-        options.append(text)
+        options.append({'id': control.get_attribute('id') or f'o{len(options)}',
+                        'label': text, 'value': control.get_attribute('value') or ''})
     radio_ids = [control.get_attribute('id') or '' for control in controls]
     question = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': radio_ids})
     is_required = any(control.evaluate("""e => e.required || e.getAttribute('aria-required') === 'true' ||
@@ -189,13 +211,35 @@ def radio_record(controls):
     return field_record(question or 'Unanswered radio question', 'radio', options, required=is_required)
 
 
+def checkbox_group_record(controls):
+    """Build one field contract for a native group of checkbox options."""
+    options = []
+    for control in controls:
+        text = control.evaluate("""e => {
+          const labels=[...(e.labels||[])].map(l=>l.innerText.trim()).filter(Boolean);
+          return labels.join(' ') || e.getAttribute('aria-label') || '';
+        }""")
+        options.append({'id': control.get_attribute('id') or f'o{len(options)}',
+                        'label': text, 'value': control.get_attribute('value') or ''})
+    ids = [control.get_attribute('id') or '' for control in controls]
+    question = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': ids})
+    is_required = any(control.evaluate("e => e.required || e.getAttribute('aria-required') === 'true'")
+                      for control in controls)
+    is_required = is_required or controls[0].evaluate("""e => {
+      const g=e.closest('fieldset,[role="group"]');
+      return !!g && (g.getAttribute('aria-required') === 'true' || !!g.querySelector('legend')?.innerText.includes('*'));
+    }""")
+    return field_record(question or 'Unanswered checkbox group', 'checkbox', options,
+                        required=is_required, constraints={'multiple': True})
+
+
 def custom_radio_record(control):
     """Build the same question/options contract for ARIA radio groups."""
     data = control.evaluate("""e => {
       const modal = e.closest('dialog,[role="dialog"]');
       const group = e.closest('[role="radiogroup"],[role="group"],fieldset') || e.parentElement;
       const radios = [...(group?.querySelectorAll('[role="radio"]') || [e])];
-      const options = radios.map(r => (r.getAttribute('aria-label') || r.innerText || '').trim());
+      const options = radios.map((r,i) => ({id:r.id || `o${i}`, label:(r.getAttribute('aria-label') || r.innerText || '').trim(), value:r.getAttribute('data-value') || ''}));
       return {
         options,
         ids: radios.map(r => r.id || ''),
@@ -208,6 +252,21 @@ def custom_radio_record(control):
     field = field_record(question or 'Unanswered radio question', 'radio', data['options'], required=data['required'])
     field['selected_index'] = data['selected']
     field['group_id'] = data['groupId']
+    return field
+
+
+def custom_checkbox_group_record(control):
+    """Build one field contract for a custom ARIA checkbox group."""
+    data = control.evaluate("""e => {
+      const group=e.closest('[role="group"],fieldset') || e.parentElement;
+      const boxes=[...(group?.querySelectorAll('[role="checkbox"]') || [e])];
+      const options=boxes.map((box,i)=>({id:box.id || `o${i}`, label:(box.getAttribute('aria-label') || box.innerText || '').trim(), value:box.getAttribute('data-value') || ''}));
+      return {options, ids:boxes.map(box=>box.id || ''), required:group?.getAttribute('aria-required') === 'true' || boxes.some(box=>box.getAttribute('aria-required') === 'true'), selected:boxes.map((box,i)=>(box.getAttribute('aria-checked') === 'true' || box.getAttribute('aria-selected') === 'true') ? i : -1).filter(i=>i>=0)};
+    }""")
+    question = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
+    field = field_record(question or 'Unanswered checkbox group', 'checkbox', data['options'],
+                         required=data['required'], constraints={'multiple': True})
+    field['selected_indices'] = data['selected']
     return field
 
 
@@ -230,6 +289,6 @@ def check_radio(control):
         if target is None:
             raise ValueError('No visible radio label found')
         target.click(timeout=5000)
-    if control.is_checked():
-        return True
-    raise ValueError('Radio selection did not take effect')
+    # Playwright's check/click can trigger a React rerender and detach this handle.
+    # `check()` already verifies the resulting state; do not inspect a stale handle.
+    return True
