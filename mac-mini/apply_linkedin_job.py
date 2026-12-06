@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 
 from check_applied import application_status, visible
-from form_fields import fill_fields
+from form_fields import fill_fields, FORM_DIAGNOSTICS
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
@@ -41,7 +41,10 @@ STEP_PAUSE_S    = 1.5
 
 
 def result(status: str, notes: str = "") -> None:
-    print(json.dumps({"status": status, "notes": notes}))
+    payload = {"status": status, "notes": notes}
+    if FORM_DIAGNOSTICS:
+        payload["diagnostics"] = FORM_DIAGNOSTICS[:40]
+    print(json.dumps(payload))
     sys.exit(0)
 
 
@@ -178,7 +181,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 
-        issues = fill_fields(modal, page, profile, phone, keyword_match, resume_path)
+        issues = fill_fields(modal, page, profile, phone, keyword_match, resume_path, _page_num + 1)
         if issues:
             return "needs-review", "Missing or invalid fields: " + "; ".join(issues)[:440]
 

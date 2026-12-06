@@ -88,6 +88,16 @@
     .pull-log-state { color: var(--c-muted); font-size: 12px; }
     .pull-log-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
     .pull-log-fact { padding: 3px 7px; border: 1px solid var(--c-border); border-radius: 5px; color: var(--c-muted); font-size: 11px; }
+    .pull-log-diagnostic-panel { margin-top: 9px; border-left: 2px solid var(--c-accent); padding-left: 10px; }
+    .pull-log-diagnostic-panel > summary { color: var(--c-text); font-size: 11px; font-weight: 650; cursor: pointer; }
+    .pull-log-diagnostic-list { display: grid; gap: 8px; margin-top: 8px; }
+    .pull-log-diagnostic-field { padding: 9px 10px; border: 1px solid var(--c-border); border-radius: 7px; background: var(--c-hover); }
+    .pull-log-diagnostic-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .pull-log-diagnostic-tag { padding: 2px 6px; border: 1px solid var(--c-border); border-radius: 4px; color: var(--c-muted); font-size: 10px; text-transform: capitalize; }
+    .pull-log-diagnostic-question { color: var(--c-text); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+    .pull-log-diagnostic-detail { margin-top: 5px; color: var(--c-muted); font-size: 11px; overflow-wrap: anywhere; }
+    .pull-log-diagnostic-options { margin-top: 6px; color: var(--c-muted); font-size: 10px; }
+    .pull-log-diagnostic-options summary { cursor: pointer; }
     .pull-log-raw-toggle { margin-top: 7px; color: var(--c-muted); font-size: 11px; cursor: pointer; }
     .pull-log-raw-toggle:hover { color: var(--c-accent); }
     .pull-log-raw { margin-top: 7px; padding: 10px; overflow: auto; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-bg); color: var(--c-muted); font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -735,14 +745,27 @@
           const time = timestamp && !Number.isNaN(timestamp.getTime())
             ? timestamp.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })
             : 'Time unavailable';
-          const hiddenKeys = new Set(['timestamp', 'workflow', 'run_id', 'event_id', 'event', 'job_id', 'job_title', 'company']);
+          const hiddenKeys = new Set(['timestamp', 'workflow', 'run_id', 'event_id', 'event', 'job_id', 'job_title', 'company', 'diagnostics', 'diagnostic_status']);
           const facts = Object.entries(record).filter(([name, value]) => !hiddenKeys.has(name) && value !== '' && value != null)
             .map(([name, value]) => `<span class="pull-log-fact">${escapeHtml(name.replace(/_/g, ' '))}: ${escapeHtml(String(value))}</span>`).join('');
+          const diagnosticItems = Array.isArray(record.diagnostics) ? record.diagnostics : [];
+          const diagnosticMarkup = record.event === 'answer-debug'
+            ? `<details class="pull-log-diagnostic-panel" open><summary>Field diagnostics · ${diagnosticItems.length}${record.diagnostic_status === 'no-fields' ? ' · no field data returned' : ''}</summary>
+              ${diagnosticItems.length ? `<div class="pull-log-diagnostic-list">${diagnosticItems.map(item => `<div class="pull-log-diagnostic-field">
+                <div class="pull-log-diagnostic-meta"><span class="pull-log-diagnostic-tag">${escapeHtml(item.field_type || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.outcome || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.source || 'unknown')}</span><span class="pull-log-diagnostic-tag">page ${escapeHtml(String(item.page || '?'))}</span>${item.required ? '<span class="pull-log-diagnostic-tag">required</span>' : ''}${item.field_issue ? '<span class="pull-log-diagnostic-tag">validation/match issue</span>' : ''}</div>
+                <div class="pull-log-diagnostic-question">${escapeHtml(item.question || 'Unlabelled field')}</div>
+                ${item.selected_option ? `<div class="pull-log-diagnostic-detail">Selected option: ${escapeHtml(item.selected_option)}</div>` : ''}
+                ${item.preset_key ? `<div class="pull-log-diagnostic-detail">Preset: ${escapeHtml(item.preset_key)}</div>` : ''}
+                ${item.selector_reason ? `<div class="pull-log-diagnostic-detail">Selector: ${escapeHtml(item.selector_reason)} · ${escapeHtml(String(item.elapsed_ms || 0))} ms</div>` : ''}
+                ${Array.isArray(item.options) && item.options.length ? `<details class="pull-log-diagnostic-options"><summary>Options (${item.options.length})</summary><div>${item.options.map(option => escapeHtml(option)).join(' · ')}</div></details>` : ''}
+              </div>`).join('')}</div>` : '<div class="pull-log-diagnostic-detail">The Mac mini did not return field-level diagnostic data for this result.</div>'}</details>`
+            : '';
           return `<article class="pull-log-entry">
             <time class="pull-log-time">${escapeHtml(time)}</time>
             <div class="pull-log-entry-content">
               <div class="pull-log-event-main"><span class="pull-log-event">${escapeHtml(event)}</span>${record.state ? `<span class="pull-log-state">${escapeHtml(String(record.state))}</span>` : ''}</div>
               ${facts ? `<div class="pull-log-facts">${facts}</div>` : ''}
+              ${diagnosticMarkup}
               <details class="pull-log-raw-toggle"><summary>View raw event data</summary><pre class="pull-log-raw">${escapeHtml(line)}</pre></details>
             </div>
           </article>`;

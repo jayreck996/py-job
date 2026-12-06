@@ -2,10 +2,12 @@
 from field_contract import field_record
 
 import json
+import time
 import urllib.request
 from functools import lru_cache
 
 UNANSWERABLE = {}
+DECISIONS = []
 
 MODEL = "qwen2.5:7b"
 SCHEMA = {
@@ -35,18 +37,42 @@ def preset_bank(profile):
 
 
 def select_answer(question, profile, field=None):
+    started = time.monotonic()
     result = _select(question, json.dumps(profile, sort_keys=True), (), json.dumps(field or field_record(question), sort_keys=True))
     if "answer" not in result:
         UNANSWERABLE[question] = result.get("reason", "No validated preset answer")
+    _record_decision(question, (field or {}).get("type", "text"), (), result, started)
     return result.get("answer")
 
 
 def select_choice(question, options, profile, field_type="select"):
+    started = time.monotonic()
     result = _select(question, json.dumps(profile, sort_keys=True), tuple(options),
                      json.dumps(field_record(question, field_type, options), sort_keys=True))
     if "selected_option" not in result:
         UNANSWERABLE[question] = result.get("reason", "No validated matching option")
+    _record_decision(question, field_type, options, result, started)
     return result.get("selected_option")
+
+
+def _record_decision(question, field_type, options, result, started):
+    """Keep a bounded, answer-safe trace for a later needs-review log entry."""
+    if len(DECISIONS) >= 40:
+        return
+    reason = result.get("reason", "")
+    if result.get("needs_review") is True:
+        reason = "Ollama could not validate an answer from the presets"
+    DECISIONS.append({
+        "question": str(question)[:240],
+        "field_type": str(field_type)[:32],
+        "options": [str(option)[:100] for option in options[:12]],
+        "source": "ollama",
+        "preset_key": str(result["preset_key"])[:160] if result.get("preset_key") else "",
+        "selected_option": str(result["selected_option"])[:120] if result.get("selected_option") is not None else None,
+        "answer_available": "answer" in result or "selected_option" in result,
+        "reason": str(reason)[:180],
+        "elapsed_ms": max(0, int((time.monotonic() - started) * 1000)),
+    })
 
 
 @lru_cache(maxsize=128)
@@ -107,7 +133,7 @@ def _select(question, serialized, choices, serialized_field=None):
         if not result["reason"].strip():
             return {"reason": "Ollama supplied no supporting reason"}
         if result.get("needs_review") is not False:
-            return {"reason": str(result.get("reason") or "Preset information is insufficient")[:180]}
+            return {"reason": "Ollama could not validate an answer from the presets"}
         key = result.get("preset_key")
         if not isinstance(key, str) or key not in presets:
             return {"reason": "Ollama selected an unknown preset ID"}

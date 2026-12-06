@@ -216,7 +216,7 @@ async function reportPullLog(request, env) {
   const runId = String(body.run_id || "");
   const eventId = String(body.event_id || "");
   const event = String(body.event || "");
-  const events = new Set(["run-start", "scrape-start", "scrape-job", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "check-start", "check-result"]);
+  const events = new Set(["run-start", "scrape-start", "scrape-job", "scrape-result", "job-start", "job-result", "task-poll", "task-complete", "answer-debug", "check-start", "check-result"]);
   if (!["scrape", "pending", "review", "applied"].includes(workflow) ||
       !/^\d{1,20}$/.test(runId) || !/^[a-f0-9]{32}$/.test(eventId) || !events.has(event)) {
     return json(request, env, { error: "Invalid polling log record." }, 400);
@@ -255,6 +255,53 @@ async function reportPullLog(request, env) {
     const value = Number(body[field]);
     if (!Number.isSafeInteger(value) || value < 0) return json(request, env, { error: `Invalid ${field}.` }, 400);
     record[field] = value;
+  }
+  if (event === "answer-debug") {
+    const diagnostics = body.diagnostics;
+    const types = new Set(["text", "email", "tel", "number", "url", "password", "search", "date", "datetime-local", "month", "week", "time", "range", "select", "combobox", "radio", "checkbox", "file", "textarea", "unknown"]);
+    const sources = new Set(["preset", "profile", "ollama", "existing", "none"]);
+    const outcomes = new Set(["filled", "missing", "invalid", "empty"]);
+    const clean = (value, maxLength) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, maxLength);
+    if (!jobId || !["captured", "no-fields"].includes(body.diagnostic_status) || !Array.isArray(diagnostics) || diagnostics.length > 40) {
+      return json(request, env, { error: "Invalid answer diagnostics." }, 400);
+    }
+    record.diagnostic_status = body.diagnostic_status;
+    record.diagnostics = [];
+    for (const item of diagnostics) {
+      if (!item || typeof item !== "object" || !/^[a-f0-9]{16}$/.test(String(item.field_id || "")) ||
+          !types.has(item.field_type) || typeof item.required !== "boolean" || typeof item.has_value !== "boolean" ||
+          typeof item.field_issue !== "boolean" ||
+          !sources.has(item.source) || !outcomes.has(item.outcome) || !Array.isArray(item.options) || item.options.length > 12 ||
+          !Number.isSafeInteger(item.page) || item.page < 1 || item.page > 12 ||
+          !Number.isSafeInteger(item.elapsed_ms) || item.elapsed_ms < 0 || item.elapsed_ms > 120000) {
+        return json(request, env, { error: "Invalid answer diagnostic item." }, 400);
+      }
+      if (item.selected_option != null && typeof item.selected_option !== "string") {
+        return json(request, env, { error: "Invalid selected option." }, 400);
+      }
+      if (item.options.some((option) => typeof option !== "string")) {
+        return json(request, env, { error: "Invalid answer diagnostic options." }, 400);
+      }
+      record.diagnostics.push({
+        field_id: item.field_id,
+        page: item.page,
+        question: clean(item.question, 240),
+        field_type: item.field_type,
+        required: item.required,
+        options: item.options.map((option) => clean(option, 100)),
+        selected_option: item.selected_option == null ? null : clean(item.selected_option, 120),
+        has_value: item.has_value,
+        field_issue: item.field_issue,
+        source: item.source,
+        preset_key: clean(item.preset_key, 160),
+        selector_reason: clean(item.selector_reason, 180),
+        elapsed_ms: item.elapsed_ms,
+        outcome: item.outcome,
+      });
+    }
+    if (new TextEncoder().encode(JSON.stringify(record)).length > 60000) {
+      return json(request, env, { error: "Answer diagnostics exceed the size limit." }, 413);
+    }
   }
 
   const commit = await commitPullLog(githubToken, record);
