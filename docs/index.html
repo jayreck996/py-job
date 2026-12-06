@@ -76,11 +76,11 @@
     .dashboard-tab-icon { width: 42px; justify-content: center; padding-inline: 10px; }
     .dashboard-tab:hover { color: var(--c-text); }
     .dashboard-tab[aria-selected="true"] { border-bottom-color: var(--c-accent); color: var(--c-accent); }
-    .pull-log-tab-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--c-green); font-size: 10px; font-weight: 700; text-transform: uppercase; }
-    .pull-log-tab-indicator[hidden] { display: none; }
-    .pull-log-tab-spinner { width: 12px; height: 12px; border: 2px solid var(--c-border); border-top-color: var(--c-green); border-radius: 50%; animation: pull-log-spin .8s linear infinite; }
+    .dashboard-tab-icon { position: relative; }
+    .dashboard-tab-icon.is-running { color: var(--c-green); }
+    .dashboard-tab-icon.is-running::after { content: ''; position: absolute; top: 5px; right: 4px; width: 10px; height: 10px; border: 2px solid var(--c-surface); border-top-color: var(--c-green); border-right-color: var(--c-green); border-radius: 50%; background: var(--c-surface); animation: pull-log-spin .8s linear infinite; }
     @keyframes pull-log-spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .pull-log-tab-spinner { animation: none; border-color: var(--c-green); } }
+    @media (prefers-reduced-motion: reduce) { .dashboard-tab-icon.is-running::after { animation: none; border-color: var(--c-green); } }
     @media (max-width: 700px) {
       header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
       .dashboard-tabs { order: 3; flex-basis: 100%; border-top: 1px solid var(--c-border); padding-top: 4px; }
@@ -324,7 +324,6 @@
       <button class="dashboard-tab dashboard-tab-icon" id="pull-log-tab" type="button" role="tab" aria-label="PULL.log" title="PULL.log" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">
         <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75A.75.75 0 0 1 2.75 1h10.5a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75H2.75a.75.75 0 0 1-.75-.75zm2.5 2a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h4a.75.75 0 0 0 0-1.5z"/></svg>
       </button>
-      <span class="pull-log-tab-indicator" id="pull-log-tab-indicator" role="status" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span>
     </span>
   </nav>
   <span class="sub" id="updated"></span>
@@ -896,13 +895,16 @@
   let _activityPollLoading = false;
 
   function updatePullLogTabIndicator() {
-    const indicator = document.getElementById('pull-log-tab-indicator');
-    if (!indicator) return;
+    const button = document.getElementById('pull-log-tab');
+    if (!button) return;
     const dashboardActionRunning = ALL_RUN_BTNS.some(id => {
       const button = document.getElementById(id);
       return button && (button.classList.contains('running') || button.classList.contains('spinning'));
     });
-    indicator.hidden = !_externalWorkflowRunning && !dashboardActionRunning;
+    const running = _externalWorkflowRunning || dashboardActionRunning;
+    button.classList.toggle('is-running', running);
+    button.setAttribute('aria-busy', String(running));
+    button.setAttribute('aria-label', running ? 'PULL.log, workflow running' : 'PULL.log');
   }
 
   async function refreshPullLogActivity() {
