@@ -111,6 +111,9 @@
     .pull-log-count { flex: none; padding: 3px 8px; border: 1px solid var(--c-border); border-radius: 999px; color: var(--c-muted); font-size: 11px; font-weight: 600; }
     .pull-log-entries { display: grid; padding: 4px 14px 8px; }
     .pull-log-entry { display: grid; grid-template-columns: minmax(100px, 145px) minmax(0, 1fr); gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--c-border); }
+    .pull-log-entry.is-waterfall { animation: pull-log-waterfall-in .32s cubic-bezier(.2,.7,.25,1) both; animation-delay: var(--waterfall-delay, 0ms); }
+    @keyframes pull-log-waterfall-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) { .pull-log-entry.is-waterfall { animation: none; } }
     .pull-log-entry:last-child { border-bottom: 0; }
     .pull-log-time { padding-top: 2px; color: var(--c-muted); font-size: 11px; white-space: nowrap; }
     .pull-log-event-main { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
@@ -459,6 +462,7 @@
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let _pullLogLoading = false;
+  const _seenPullEventIds = new Set();
   const _collapsedPullRuns = new Set();
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
@@ -789,6 +793,17 @@
         }
       };
       lines.sort((a, b) => eventTime(b) - eventTime(a));
+      const waterfallDelays = new Map();
+      let waterfallIndex = 0;
+      for (const line of lines) {
+        let record = {};
+        try { record = JSON.parse(line); } catch {}
+        const eventId = String(record.event_id || line);
+        if (_seenPullEventIds.has(eventId)) continue;
+        if (waterfallIndex < 12) waterfallDelays.set(line, waterfallIndex * 36);
+        waterfallIndex += 1;
+        _seenPullEventIds.add(eventId);
+      }
       for (const line of lines) {
         let record = {};
         try { record = JSON.parse(line); } catch {}
@@ -832,7 +847,8 @@
                 ${Array.isArray(item.options) && item.options.length ? `<details class="pull-log-diagnostic-options"><summary>Options (${item.options.length})</summary><div>${item.options.map(option => escapeHtml(option)).join(' · ')}</div></details>` : ''}
               </div>`).join('')}</div>` : '<div class="pull-log-diagnostic-detail">The Mac mini did not return field-level diagnostic data for this result.</div>'}</details>`
             : '';
-          return `<article class="pull-log-entry">
+          const waterfallDelay = waterfallDelays.get(line);
+          return `<article class="pull-log-entry${waterfallDelay !== undefined ? ' is-waterfall' : ''}"${waterfallDelay !== undefined ? ` style="--waterfall-delay:${waterfallDelay}ms"` : ''}>
             <time class="pull-log-time">${escapeHtml(time)}</time>
             <div class="pull-log-entry-content">
               <div class="pull-log-event-main"><span class="pull-log-event">${escapeHtml(event)}</span>${record.state ? `<span class="pull-log-state">${escapeHtml(String(record.state))}</span>` : ''}</div>
