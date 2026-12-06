@@ -72,19 +72,23 @@
 
     .dashboard-tabs { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
     .dashboard-tab { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--c-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .dashboard-tab-main { font-size: 16px; }
     .dashboard-tab-group { display: inline-flex; align-items: center; gap: 9px; }
     .dashboard-tab-icon { width: 42px; justify-content: center; padding-inline: 10px; }
     .dashboard-tab:hover { color: var(--c-text); }
     .dashboard-tab[aria-selected="true"] { color: var(--c-accent); }
-    .dashboard-tab-icon { position: relative; }
-    .dashboard-tab-icon.is-running { color: var(--c-green); }
-    .dashboard-tab-icon.is-running::after { content: ''; position: absolute; top: 5px; right: 4px; width: 10px; height: 10px; border: 2px solid var(--c-surface); border-top-color: var(--c-green); border-right-color: var(--c-green); border-radius: 50%; background: var(--c-surface); animation: pull-log-spin .8s linear infinite; }
+    .dashboard-tab:focus-visible { color: var(--c-accent); outline: 2px solid var(--c-accent); outline-offset: 2px; border-radius: 6px; }
+    .dashboard-tab-icon.is-running { width: auto; min-width: 42px; color: var(--c-green); }
+    .dashboard-tab-running { display: inline-flex; align-items: center; gap: 6px; color: var(--c-green); font-size: 11px; font-weight: 700; }
+    .dashboard-tab-running[hidden] { display: none; }
+    .pull-log-tab-spinner { width: 12px; height: 12px; flex: none; border: 2px solid color-mix(in srgb, var(--c-green) 28%, transparent); border-top-color: var(--c-green); border-radius: 50%; animation: pull-log-spin .8s linear infinite; }
     @keyframes pull-log-spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .dashboard-tab-icon.is-running::after { animation: none; border-color: var(--c-green); } }
+    @media (prefers-reduced-motion: reduce) { .pull-log-tab-spinner { animation: none; } }
     @media (max-width: 700px) {
       header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
       .dashboard-tabs { order: 3; flex-basis: 100%; border-top: 1px solid var(--c-border); padding-top: 4px; }
       .dashboard-tab { padding: 8px 10px; font-size: 12px; }
+      .dashboard-tab-main { font-size: 15px; }
       .dashboard-tab-icon { flex: none; }
     }
     .dashboard-tab-panel[hidden] { display: none; }
@@ -319,10 +323,11 @@
     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
   </svg>
   <nav class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
-    <button class="dashboard-tab" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">py-job / LinkedIn Applications</button>
+    <button class="dashboard-tab dashboard-tab-main" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">py-job / LinkedIn Applications</button>
     <span class="dashboard-tab-group" role="presentation">
       <button class="dashboard-tab dashboard-tab-icon" id="pull-log-tab" type="button" role="tab" aria-label="PULL.log" title="PULL.log" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">
         <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75A.75.75 0 0 1 2.75 1h10.5a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75H2.75a.75.75 0 0 1-.75-.75zm2.5 2a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h4a.75.75 0 0 0 0-1.5z"/></svg>
+        <span class="dashboard-tab-running" id="pull-log-tab-running" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span>
       </button>
     </span>
   </nav>
@@ -903,6 +908,7 @@
     });
     const running = _externalWorkflowRunning || dashboardActionRunning;
     button.classList.toggle('is-running', running);
+    document.getElementById('pull-log-tab-running').hidden = !running;
     button.setAttribute('aria-busy', String(running));
     button.setAttribute('aria-label', running ? 'PULL.log, workflow running' : 'PULL.log');
   }
