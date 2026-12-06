@@ -56,7 +56,7 @@ def field_record(question, field_type='text', options=(), required=False, constr
     used_ids = set()
     for index, option in enumerate(options):
         if isinstance(option, dict):
-            label = str(option.get('label', option.get('value', ''))).strip()
+            label = str(option.get('label') or option.get('value') or option.get('aria_label') or '').strip()
             option_id = str(option.get('id') or f'o{index}')
             value = option.get('value')
         else:
@@ -73,8 +73,8 @@ def field_record(question, field_type='text', options=(), required=False, constr
     identity_data = {'type': kind, 'question': question, 'required': bool(required),
                      'options': normalized, 'constraints': constraints or {}}
     identity = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
-    return {
-        'schema_version': 2,
+    record = {
+        'schema_version': 3,
         'field_id': identity,
         'type': kind,
         'question': question,
@@ -82,22 +82,67 @@ def field_record(question, field_type='text', options=(), required=False, constr
         'options': normalized,
         'constraints': constraints or {},
     }
+    return adapt_field(record)
+
+
+def adapt_field(field):
+    """Normalize a browser field record into the typed JSON contract sent to Ollama."""
+    adapted = dict(field)
+    kind = adapted.get('type', 'unknown')
+    constraints = dict(adapted.get('constraints') or {})
+    options = []
+    seen_ids = set()
+    for index, option in enumerate(adapted.get('options') or []):
+        if not isinstance(option, dict):
+            option = {'label': option}
+        label = re.sub(r'\s+', ' ', str(option.get('label') or option.get('value') or option.get('aria_label') or '')).strip()
+        option_id = str(option.get('id') or f'o{index}')
+        if option_id in seen_ids:
+            option_id = f'{option_id}-{index}'
+        seen_ids.add(option_id)
+        item = {'id': option_id, 'label': label}
+        if option.get('value') is not None:
+            item['value'] = str(option['value'])
+        options.append(item)
+    multiple = constraints.get('multiple') is True or str(constraints.get('multiple', '')).lower() in ('true', '1', 'multiple')
+    adapted.update({
+        'schema_version': 3,
+        'adapter_version': 1,
+        'type': kind if kind in TYPES else 'unknown',
+        'question': re.sub(r'\s+', ' ', str(adapted.get('question') or '')).strip(),
+        'required': bool(adapted.get('required')),
+        'options': options,
+        'constraints': constraints,
+        'answer_format': 'option_ids[]' if multiple else ('option_id' if options else 'scalar'),
+    })
+    return adapted
 
 
 def describe(control, question):
     metadata = control.evaluate("""e => ({
       type: e.getAttribute('role') === 'combobox' ? 'combobox' :
         e.tagName === 'SELECT' ? 'select' : e.tagName === 'TEXTAREA' ? 'textarea' :
+        (e.isContentEditable || e.getAttribute('role') === 'textbox') ? 'text' :
         e.type || e.getAttribute('role') || 'unknown',
       required: !!e.required || e.getAttribute('aria-required') === 'true',
-      constraints: Object.fromEntries(['min','max','step','minlength','maxlength','pattern','accept','multiple']
-        .filter(name => e.hasAttribute(name)).map(name => [name,e.getAttribute(name)]))
+      constraints: Object.fromEntries(['min','max','step','minlength','maxlength','pattern','accept','multiple',
+        'inputmode','autocomplete','readonly','aria-autocomplete']
+        .filter(name => e.hasAttribute(name)).map(name => [name,e.getAttribute(name) || true])),
+      contenteditable: e.isContentEditable,
+      role: e.getAttribute('role') || ''
     })""")
     options = control.evaluate("""e => e.tagName === 'SELECT'
       ? [...e.options].filter(o => o.value !== '' && !o.disabled).map((o,i) => ({id:o.id || `o${i}`, label:(o.label || o.innerText || '').trim(), value:o.value}))
       : []""")
+    constraints = metadata['constraints']
+    if metadata.get('contenteditable'):
+        constraints['contenteditable'] = True
+    if metadata.get('role'):
+        constraints['aria_role'] = metadata['role']
+    if metadata['type'] == 'select' and control.evaluate('e => e.multiple'):
+        constraints['multiple'] = True
     return field_record(question, metadata['type'], options, required=metadata['required'],
-                        constraints=metadata['constraints'])
+                        constraints=constraints)
 
 
 def validate_value(field, value):

@@ -1,5 +1,5 @@
 """Map unfamiliar questions to existing presets using local Ollama JSON output."""
-from field_contract import field_record, validate_value
+from form_adapter import adapt_field, field_record, validate_value
 
 import json
 import time
@@ -105,7 +105,7 @@ def _record_decision(question, field_type, options, result, started):
 
 @lru_cache(maxsize=128)
 def _select(question, serialized, choices, serialized_field=None):
-    field = json.loads(serialized_field) if serialized_field else field_record(question, "select" if choices else "text", choices)
+    field = adapt_field(json.loads(serialized_field) if serialized_field else field_record(question, "select" if choices else "text", choices))
     profile = json.loads(serialized)
     presets = {f"p{i}": {"source": key, "value": value}
                for i, (key, value) in enumerate(preset_bank(profile).items())}
@@ -123,7 +123,9 @@ def _select(question, serialized, choices, serialized_field=None):
     schema = json.loads(json.dumps(SCHEMA))
     schema["properties"]["field_id"]["enum"] = [field["field_id"]]
     schema["properties"]["preset_key"]["enum"] = [None, *presets]
-    schema["properties"]["selected_option"]["enum"] = [None, *[option_by_id[item]['label'] for item in choice_ids]]
+    # Selection is transported by option ID; labels may legitimately repeat.
+    # `selected_option` remains null for the v2 response contract.
+    schema["properties"]["selected_option"]["enum"] = [None]
     if choice_ids:
         schema["properties"]["selected_option_ids"]["items"]["enum"] = list(choice_ids)
     payload = {

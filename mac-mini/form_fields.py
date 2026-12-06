@@ -1,5 +1,5 @@
 """Fill application controls from configured facts and report unresolved fields."""
-from field_contract import (describe, radio_record, checkbox_group_record, custom_radio_record,
+from form_adapter import (describe, radio_record, checkbox_group_record, custom_radio_record,
                             custom_checkbox_group_record, check_radio, field_record, validate_value)
 
 import re
@@ -62,7 +62,7 @@ def _capture_fields(modal, page_num, issues=()):
     seen_radios = set()
     seen_checkbox_groups = set()
     try:
-        controls = modal.query_selector_all('input, textarea, select')
+        controls = modal.query_selector_all('input, textarea, select, [contenteditable="true"], [role="textbox"]')
     except Exception:
         controls = []
     for control in controls:
@@ -119,7 +119,7 @@ def _capture_fields(modal, page_num, issues=()):
                 selected = 'Checked' if has_value else None
             else:
                 # Do not include input, password, phone, or textarea values in logs.
-                has_value = bool(control.input_value().strip())
+                has_value = bool((control.input_value() if control.evaluate("e => 'value' in e") else control.inner_text()).strip())
             validation_message = control.evaluate('e => e.willValidate && !e.validity.valid ? e.validationMessage : ""')
             valid = not validation_message
             issue = _field_has_issue(question, issues)
@@ -239,6 +239,11 @@ def set_special_value(control, value, kind):
         control.fill(value)
 
 
+def control_value(control):
+    """Read native inputs and ARIA/contenteditable text controls consistently."""
+    return control.evaluate("e => ('value' in e ? e.value : (e.innerText || e.textContent || '')).trim()")
+
+
 def configured_value(question, kind, profile, phone, lookup):
     if kind == 'tel' or words(question) & {'phone', 'telephone', 'mobile'} and 'country' not in words(question):
         return phone or None
@@ -302,7 +307,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
             issues.append('Resume: no uploaded CV or replacement file available')
 
     seen_checkbox_groups = set()
-    for control in modal.query_selector_all("input, textarea, select"):
+    for control in modal.query_selector_all('input, textarea, select, [contenteditable="true"], [role="textbox"]'):
         kind = (control.get_attribute('type') or '').lower()
         if kind in ('hidden', 'file', 'radio', 'submit', 'button', 'reset', 'image', 'password') or not control.is_visible() or control.is_disabled():
             if kind == 'password' and required(control):
@@ -394,7 +399,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
             elif not should_check and not should_uncheck and required(control):
                 issues.append(f'{question}: required checkbox needs an explicit answer')
             continue
-        if control.input_value().strip() and control.get_attribute('aria-autocomplete') not in ('list', 'both') and control.get_attribute('role') != 'combobox':
+        if control_value(control) and control.get_attribute('aria-autocomplete') not in ('list', 'both') and control.get_attribute('role') != 'combobox':
             continue
 
         is_autocomplete = control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both')
@@ -483,7 +488,7 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
                 issues.append(f"{question}: choose from " + ", ".join(label(r) for r in group))
 
     # Native validation catches email/number formats, min/max, and required tel fields.
-    for control in modal.query_selector_all('input,textarea,select'):
+    for control in modal.query_selector_all('input,textarea,select,[contenteditable="true"],[role="textbox"]'):
         if not control.is_visible() or control.is_disabled():
             continue
         error = control.evaluate("e => e.willValidate && !e.validity.valid ? e.validationMessage : ''")
@@ -516,7 +521,7 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
     issues = []
     for _ in range(4):
         before = modal.evaluate("e => e.innerHTML")
-        for control in modal.query_selector_all('input,textarea,select,[role="combobox"],[role="radio"],[role="checkbox"]'):
+        for control in modal.query_selector_all('input,textarea,select,[contenteditable="true"],[role="textbox"],[role="combobox"],[role="radio"],[role="checkbox"]'):
             if control.is_visible():
                 if control.get_attribute('role') == 'radio':
                     field = custom_radio_record(control)
