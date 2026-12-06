@@ -40,6 +40,7 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
         'field_type': str(field.get('type', 'unknown'))[:32],
         'answer_format': str(field.get('answer_format') or
                              (field.get('constraints') or {}).get('expected_format') or '')[:32],
+        'numeric_candidate_count': decision.get('numeric_candidate_count', 0) if decision else 0,
         'required': required_field,
         'options': options,
         'selected_option': str(selected_option)[:120] if selected_option is not None else None,

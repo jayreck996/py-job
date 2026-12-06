@@ -408,13 +408,11 @@ def main():
         result = apply_one(job, resume_b64, profile)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
-        if status in ("needs-review", "failed"):
-            diagnostics = result.get("diagnostics")
-            if not isinstance(diagnostics, list):
-                diagnostics = []
+        diagnostics = result.get("diagnostics")
+        if isinstance(diagnostics, list):
             append_pull_record("answer-debug", workflow=PULL_WORKFLOW, job_id=job["job_id"],
                                job_title=job.get("title", ""), company=job.get("company", ""),
-                               state="needs-review", diagnostic_status="captured" if diagnostics else "no-fields",
+                               state=status, diagnostic_status="captured" if diagnostics else "no-fields",
                                diagnostics=diagnostics[:40])
         append_pull_record("job-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
                            job_title=job.get("title", ""), company=job.get("company", ""),

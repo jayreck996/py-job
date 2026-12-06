@@ -284,6 +284,7 @@ async function reportPullLog(request, env) {
           typeof item.field_issue !== "boolean" ||
           !sources.has(item.source) || !outcomes.has(item.outcome) || !Array.isArray(item.options) || item.options.length > 12 ||
           (item.answer_format != null && !answerFormats.has(String(item.answer_format))) ||
+          (item.numeric_candidate_count != null && (!Number.isSafeInteger(item.numeric_candidate_count) || item.numeric_candidate_count < 0 || item.numeric_candidate_count > 10000)) ||
           !Number.isSafeInteger(item.page) || item.page < 1 || item.page > 12 ||
           !Number.isSafeInteger(item.elapsed_ms) || item.elapsed_ms < 0 || item.elapsed_ms > 120000) {
         return json(request, env, { error: "Invalid answer diagnostic item." }, 400);
@@ -300,6 +301,7 @@ async function reportPullLog(request, env) {
         question: clean(item.question, 240),
         field_type: item.field_type,
         answer_format: answerFormats.has(String(item.answer_format ?? "")) ? String(item.answer_format ?? "") : "",
+        numeric_candidate_count: Number.isSafeInteger(item.numeric_candidate_count) && item.numeric_candidate_count >= 0 ? item.numeric_candidate_count : 0,
         required: item.required,
         options: item.options.map((option) => clean(option, 100)),
         selected_option: item.selected_option == null ? null : clean(item.selected_option, 120),

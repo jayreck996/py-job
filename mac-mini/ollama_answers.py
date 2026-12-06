@@ -49,16 +49,36 @@ def numeric_preset_bank(profile):
             continue
         if isinstance(value, bool) or value is None:
             continue
-        found = re.findall(r'(?<!\w)[+-]?\d[\d,]*(?:\.\d+)?(?!\w)', str(value))
-        for index, raw_value in enumerate(found):
-            raw = raw_value.replace(',', '')
-            try:
-                number = Decimal(raw)
-                if not number.is_finite():
+        # Capture ordinary numbers and compact magnitudes (50k, 1.2m). For
+        # ranges such as 50-70k, apply the suffix to both endpoints.
+        text = str(value)
+        found = list(re.finditer(r'(?<![\w.])([+-]?\d[\d,]*(?:\.\d+)?)(\s*[kKmMbB])?(?!\w)', text))
+        expanded = []
+        for index, match in enumerate(found):
+            suffix = (match.group(2) or '').strip().casefold()
+            if suffix in ('k', 'm', 'b'):
+                multiplier = {'k': Decimal(1000), 'm': Decimal(1000000), 'b': Decimal(1000000000)}[suffix]
+                raw = match.group(1).replace(',', '').strip()
+                try:
+                    expanded.append(Decimal(raw) * multiplier)
+                except (InvalidOperation, ValueError):
                     continue
-            except (InvalidOperation, ValueError):
+            else:
+                raw = match.group(1).replace(',', '').strip()
+                try:
+                    number = Decimal(raw)
+                except (InvalidOperation, ValueError):
+                    continue
+                # A range like 50-70k means 50,000 to 70,000.
+                next_suffix = (found[index + 1].group(2) or '').strip().casefold() if index + 1 < len(found) else ''
+                gap = text[match.end():found[index + 1].start()] if index + 1 < len(found) else ''
+                if next_suffix in ('k', 'm', 'b') and re.fullmatch(r'\s*[-–—]\s*', gap):
+                    number *= {'k': Decimal(1000), 'm': Decimal(1000000), 'b': Decimal(1000000000)}[next_suffix]
+                expanded.append(number)
+        for index, number in enumerate(expanded):
+            if not number.is_finite():
                 continue
-            suffix = f" [number {index + 1} of {len(found)}]" if len(found) > 1 else ""
+            suffix = f" [number {index + 1} of {len(expanded)}]" if len(expanded) > 1 else ""
             candidates[key + suffix] = format(number, 'f')
     return candidates
 
@@ -70,7 +90,8 @@ def select_answer(question, profile, field=None):
     if "answer" not in result:
         UNANSWERABLE[question] = result.get("reason", "No validated preset answer")
     if not cached or not any(item.get('question') == question for item in DECISIONS):
-        _record_decision(question, (field or {}).get("type", "text"), (), result, started)
+        _record_decision(question, (field or {}).get("type", "text"), (), result, started,
+                         field=field, profile=profile)
     return result.get("answer")
 
 
@@ -116,18 +137,21 @@ def _select_result(*args):
     return result, _select.cache_info().hits > hits
 
 
-def _record_decision(question, field_type, options, result, started):
+def _record_decision(question, field_type, options, result, started, field=None, profile=None):
     """Keep a bounded, answer-safe trace for a later needs-review log entry."""
     if len(DECISIONS) >= 40:
         return
     reason = result.get("reason", "")
     if result.get("needs_review") is True and not reason:
         reason = "Ollama could not validate an answer from the presets"
+    answer_format = (field or {}).get('answer_format') or ((field or {}).get('constraints') or {}).get('expected_format') or ''
     DECISIONS.append({
         "question": str(question)[:240],
         "field_type": str(field_type)[:32],
         "options": [str(option.get('label', '') if isinstance(option, dict) else option)[:100] for option in options[:12]],
         "source": "ollama",
+        "answer_format": str(answer_format)[:32],
+        "numeric_candidate_count": len(numeric_preset_bank(profile)) if profile is not None and answer_format == 'number' else 0,
         "preset_key": str(result["preset_key"])[:160] if result.get("preset_key") else "",
         "selected_option": str(result["selected_option"])[:120] if result.get("selected_option") is not None else None,
         "selected_options": [str(value)[:120] for value in result.get("selected_options", [])[:12]],
