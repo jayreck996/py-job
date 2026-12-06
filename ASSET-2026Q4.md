@@ -12,6 +12,22 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 16:09 → PULL.log chronological sort control
+
+Added a sort toggle to the PULL.log tab. It defaults to oldest-to-newest and switches to newest-to-oldest; the chosen order applies to both the run/job segments and events within each segment, including after refresh. Entries with missing or invalid timestamps remain at the end. The sort state is held in the page session and resets to oldest-first after a full reload.
+
+Local UI change only; it has not been pushed or deployed. No browser interaction test was run.
+
+## ASSET:py-job 2026-12-06 16:07 → Asset audit: live polling path and LinkedIn field contract
+
+Audited the recent polling and LinkedIn application notes. The older 10:43 entry below describes the earlier design where Actions published a completed-run log and the Worker used a Durable Object for live display. Later entries superseded it: Actions polls the Mac mini task about every 10 seconds, reports each event to the Worker, and the Worker commits each event to `LOG/PY-JOB/PULL.log`. The dashboard reads the committed log through the Worker on its refresh interval. The 11:26 entry records the direct GitHub read path, and the 11:50 entry verifies per-event commits. The 12:19 entry is the latest dashboard presentation: expandable log segments grouped by job and run. Historical entries are retained per this file's append-only rule.
+
+Current local, not-yet-pushed field-handling work standardizes browser controls as JSON field records (`schema_version`, stable `field_id`, `type`, `question`, `required`, `options`, and `constraints`). Ollama receives that field object with the flattened preset bank and must return JSON containing the matching field ID, preset key, exact available choice (when choices exist), review flag, and reason. Python rejects mismatched field IDs, unavailable options, missing/conflicting preset answers, and free-text preset values that violate supported type/HTML constraints.
+
+The field path covers text, textarea, email, telephone, numeric/range, date/time variants, URL, color, select/autocomplete, radio, and checkbox controls. Resume/file upload, hidden controls, and action buttons remain on dedicated browser-handling paths; password and unknown controls are not guessed. Native browser validity and visible validation messages are captured. Stuck-page handling now captures the current page's fields before returning, and the Worker/dashboard surface validation text in pull-log diagnostics.
+
+Static verification passed: Python compilation, Worker JavaScript syntax check, and `git diff --check`. No form tests or live application attempts were run for this change. The implementation has not been pushed, deployed to the Worker/Pages, or synchronized to the Mac mini; the field behavior remains unverified against live LinkedIn forms. This entry documents the audited current state and does not change the earlier historical entries.
+
 ## ASSET:py-job 2026-12-06 12:19 → Polling log segmented per job
 
 Expanded the polling endpoint to return the complete current-run JSONL file and changed the dashboard to create one expandable raw-text segment per job, with run-level entries in a separate segment. Job summaries use the title and company fields added to pending/review/applied-check events. This keeps task-poll, start, completion, and result events visible together for every job instead of limiting the display to the latest 100 entries.

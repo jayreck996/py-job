@@ -97,6 +97,7 @@
     .pull-log-tab-heading p { margin-top: 3px; color: var(--c-muted); font-size: 12px; }
     .pull-log-refresh { padding: 6px 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-text); font-size: 12px; cursor: pointer; }
     .pull-log-refresh:hover { border-color: var(--c-accent); }
+    .pull-log-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 
     .pull-log-list { display: grid; gap: 10px; padding: 2px; }
     .pull-log-run { border: 1px solid var(--c-border); border-radius: 10px; overflow: hidden; background: var(--c-surface); box-shadow: 0 2px 8px #00000012; }
@@ -445,7 +446,10 @@
   <section class="dashboard-tab-panel" id="pull-log-panel" role="tabpanel" aria-labelledby="pull-log-tab" hidden>
     <div class="pull-log-tab-heading">
       <div><h2>PULL.log</h2><p>Live workflow and Mac mini polling events</p></div>
-      <button class="pull-log-refresh" type="button" onclick="loadPullLog()">Refresh</button>
+      <div class="pull-log-actions">
+        <button class="pull-log-refresh" id="pull-log-sort" type="button" aria-label="Log order: oldest to newest" aria-pressed="false" onclick="togglePullLogSort()">Oldest → newest</button>
+        <button class="pull-log-refresh" type="button" onclick="loadPullLog()">Refresh</button>
+      </div>
     </div>
     <div class="pull-log-list" id="pull-log-list"></div>
   </section>
@@ -459,6 +463,7 @@
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let _pullLogLoading = false;
+  let pullLogNewestFirst = false;
   const _collapsedPullRuns = new Set();
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
@@ -788,7 +793,12 @@
           return 0;
         }
       };
-      lines.sort((a, b) => eventTime(b) - eventTime(a));
+      lines.sort((a, b) => {
+        const aTime = eventTime(a), bTime = eventTime(b);
+        if (!aTime && bTime) return 1;
+        if (aTime && !bTime) return -1;
+        return (aTime - bTime) * (pullLogNewestFirst ? -1 : 1);
+      });
       for (const line of lines) {
         let record = {};
         try { record = JSON.parse(line); } catch {}
@@ -827,6 +837,7 @@
                 <div class="pull-log-diagnostic-meta"><span class="pull-log-diagnostic-tag">${escapeHtml(item.field_type || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.outcome || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.source || 'unknown')}</span><span class="pull-log-diagnostic-tag">page ${escapeHtml(String(item.page || '?'))}</span>${item.required ? '<span class="pull-log-diagnostic-tag">required</span>' : ''}${item.field_issue ? '<span class="pull-log-diagnostic-tag">validation/match issue</span>' : ''}</div>
                 <div class="pull-log-diagnostic-question">${escapeHtml(item.question || 'Unlabelled field')}</div>
                 ${item.selected_option ? `<div class="pull-log-diagnostic-detail">Selected option: ${escapeHtml(item.selected_option)}</div>` : ''}
+                ${item.validation_message ? `<div class="pull-log-diagnostic-detail">Validation: ${escapeHtml(item.validation_message)}</div>` : ''}
                 ${item.preset_key ? `<div class="pull-log-diagnostic-detail">Preset: ${escapeHtml(item.preset_key)}</div>` : ''}
                 ${item.selector_reason ? `<div class="pull-log-diagnostic-detail">Selector: ${escapeHtml(item.selector_reason)} · ${escapeHtml(String(item.elapsed_ms || 0))} ms</div>` : ''}
                 ${Array.isArray(item.options) && item.options.length ? `<details class="pull-log-diagnostic-options"><summary>Options (${item.options.length})</summary><div>${item.options.map(option => escapeHtml(option)).join(' · ')}</div></details>` : ''}
@@ -856,6 +867,15 @@
     } finally {
       _pullLogLoading = false;
     }
+  }
+
+  function togglePullLogSort() {
+    pullLogNewestFirst = !pullLogNewestFirst;
+    const button = document.getElementById('pull-log-sort');
+    button.textContent = pullLogNewestFirst ? 'Newest → oldest' : 'Oldest → newest';
+    button.setAttribute('aria-label', `Log order: ${pullLogNewestFirst ? 'newest to oldest' : 'oldest to newest'}`);
+    button.setAttribute('aria-pressed', String(pullLogNewestFirst));
+    loadPullLog();
   }
 
   document.getElementById('pull-log-list').addEventListener('toggle', event => {
