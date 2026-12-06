@@ -4,7 +4,7 @@ Called by .github/workflows/apply-jobs.yml (daily cron, runs after scrape).
 
 Reads pending jobs from the XLS jobs CSV, calls the Mac mini POST /apply
 endpoint for each one (up to the per-run cap), and updates the CSV rows
-with the returned status: applied | failed | needs-review.
+with the returned status, including archived jobs and the configured note-based outcomes.
 """
 
 import base64
@@ -36,7 +36,8 @@ STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
 PULL_WORKFLOW = os.environ.get("PULL_WORKFLOW", RUN_MODE)
 MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
-ARCHIVE_NOTE = "Easy Apply button not found on this job page"
+APPLIED_NOTE_FRAGMENT = "easy apply button not found"
+ARCHIVED_NOTE_FRAGMENT = "job no longer accepting applications"
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
@@ -232,8 +233,11 @@ def fetch_latest_jobs() -> list | None:
 def _classify_apply_result(result: dict) -> dict:
     if not isinstance(result, dict):
         return {"status": "needs-review", "notes": "unexpected result from apply task"}
-    if str(result.get("notes", "")).strip() == ARCHIVE_NOTE:
+    note = str(result.get("notes", "")).strip().casefold()
+    if ARCHIVED_NOTE_FRAGMENT in note:
         result["status"] = "archived"
+    elif APPLIED_NOTE_FRAGMENT in note:
+        result["status"] = "applied"
     elif result.get("status") == "failed":
         result["status"] = "needs-review"
     return result
