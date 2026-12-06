@@ -9,13 +9,11 @@ Usage:
 
 Prints JSON to stdout: {"status": "applied"|"needs-review"|"failed", "notes": "..."}
 
-Form handling strategy (layered):
-  1. Phone — from --phone arg
-  2. Resume — uploads resume.pdf if present next to this script
-  3. Radio / checkbox questions — keyword-matched against profile.yml screening_answers
-  4. Dropdown selects — same keyword match
-  5. Text inputs / textareas — same keyword match, then Claude API fallback
-     (needs ANTHROPIC_API_KEY in .env), then needs-review if still unanswered
+Form handling strategy:
+  1. Direct profile values fill identity fields; an existing uploaded resume is kept.
+  2. Python adapts each question and HTML control to a typed JSON field contract.
+  3. Local Ollama selects answers from the supplied preset bank and option IDs.
+  4. Python validates and fills the returned answer, or leaves the field for review.
 
 Exits 0 always; status field carries the outcome so listener.py can relay it.
 
@@ -94,13 +92,9 @@ def _word_set(text: str) -> set[str]:
 
 
 def keyword_match(label: str, profile: dict) -> str | None:
-    """Return the configured answer whose alias words all appear in label, or None.
+    """Legacy matcher retained for compatibility; production filling uses Ollama."""
 
-    Each alias is split into meaningful words (stop words removed); a match
-    fires when ALL words appear in the label — no exact phrase required.
-    Checks `prefill` first, then `screening_answers`.
-    """
-    # Exact wording is required for facts whose scope changes the answer.
+    # This helper is not used by the production fill flow.
     tokens = lambda text: tuple(re.findall(r"\w+", text.casefold()))
     question = tokens(label)
     sensitive = {"authorized", "authorised", "authorization", "visa", "sponsorship",
@@ -111,16 +105,9 @@ def keyword_match(label: str, profile: dict) -> str | None:
             for alias in aliases.split("|"):
                 phrase = tokens(alias)
                 exact = phrase == question
-                starts = [i for i in range(len(question) - len(phrase) + 1)
-                          if question[i:i+len(phrase)] == phrase] if phrase else []
-                # A long, specific saved fact may match a longer legal declaration.
-                # Do not accept it when the proposition itself is negated before the phrase.
-                explicit_fact = (len(phrase) >= 6 and starts and str(answer).casefold() in {"yes", "no"}
-                                 and not any(token in {"not", "never", "without", "no"}
-                                             for token in question[:starts[0]]))
-                if not exact and (set(question) | set(phrase)) & sensitive and not explicit_fact:
+                if not exact and (set(question) | set(phrase)) & sensitive:
                     continue
-                if starts:
+                if phrase and any(question[i:i+len(phrase)] == phrase for i in range(len(question))):
                     candidates.append(((exact, len(phrase)), str(answer)))
     if not candidates:
         return None
@@ -210,7 +197,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 
-        issues = fill_fields(modal, page, profile, phone, keyword_match, resume_path, _page_num + 1)
+        issues = fill_fields(modal, page, profile, phone, None, resume_path, _page_num + 1)
         if issues:
             return "needs-review", "Missing or invalid fields: " + "; ".join(issues)[:440]
 

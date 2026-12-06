@@ -39,48 +39,27 @@ def preset_bank(profile):
     return result
 
 
-def numeric_preset_bank(question, profile):
-    """Return relevant single-number preset facts, normalized to plain numeric strings."""
-    q = set(re.findall(r'\w+', str(question).casefold()))
-    salary = 'salary' in q or bool(q & {'pay', 'remuneration', 'compensation'})
-    experience = bool(q & {'experience', 'years', 'year'}) and not salary
-    graduation = bool(q & {'graduation', 'graduate'})
+def numeric_preset_bank(profile):
+    """Expose numeric facts as pure numeric candidates; Ollama selects by question context."""
     excluded = {'phone', 'mobile', 'telephone', 'tel', 'email', 'postcode', 'zipcode', 'zip'}
-    if salary and q & {'range', 'minimum', 'current', 'currency', 'comments', 'package'}:
-        return {}
     candidates = {}
     for key, value in preset_bank(profile).items():
         alias = set(re.findall(r'\w+', str(key).casefold()))
         if alias & excluded:
             continue
-        if salary:
-            if not alias & {'salary', 'pay', 'remuneration', 'compensation'}:
-                continue
-            if alias & {'range', 'minimum', 'current', 'previous', 'history', 'currency', 'bonus'}:
-                continue
-        elif experience:
-            if not alias & {'experience', 'years', 'year'} or alias & {'salary', 'graduation'}:
-                continue
-        elif graduation:
-            if not alias & {'graduation', 'graduate'}:
-                continue
-        else:
-            meaningful = q - {'what', 'how', 'many', 'much', 'is', 'are', 'the', 'a', 'an', 'of', 'for', 'your', 'you', 'number', 'numeric', 'numerical', 'figure', 'only'}
-            if not meaningful or not alias & meaningful or alias & {'salary', 'phone', 'mobile', 'year', 'graduation'}:
-                continue
         if isinstance(value, bool) or value is None:
             continue
         found = re.findall(r'(?<!\w)[+-]?\d[\d,]*(?:\.\d+)?(?!\w)', str(value))
-        if len(found) != 1:
-            continue
-        raw = found[0].replace(',', '')
-        try:
-            number = Decimal(raw)
-            if not number.is_finite():
+        for index, raw_value in enumerate(found):
+            raw = raw_value.replace(',', '')
+            try:
+                number = Decimal(raw)
+                if not number.is_finite():
+                    continue
+            except (InvalidOperation, ValueError):
                 continue
-        except (InvalidOperation, ValueError):
-            continue
-        candidates[key] = format(number, 'f')
+            suffix = f" [number {index + 1} of {len(found)}]" if len(found) > 1 else ""
+            candidates[key + suffix] = format(number, 'f')
     return candidates
 
 
@@ -163,7 +142,7 @@ def _record_decision(question, field_type, options, result, started):
 def _select(question, serialized, choices, serialized_field=None):
     field = adapt_field(json.loads(serialized_field) if serialized_field else field_record(question, "select" if choices else "text", choices))
     profile = json.loads(serialized)
-    available_presets = numeric_preset_bank(question, profile) if field.get('answer_format') == 'number' else preset_bank(profile)
+    available_presets = numeric_preset_bank(profile) if field.get('answer_format') == 'number' else preset_bank(profile)
     if field.get('answer_format') == 'number' and not available_presets:
         return {"reason": "No relevant single-number preset candidates were available"}
     presets = {f"p{i}": {"source": key, "value": value}
