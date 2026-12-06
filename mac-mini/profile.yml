@@ -127,6 +127,7 @@ screening_answers:
   "current salary | current remuneration | current compensation | current package | current earnings": "Not applicable"
   "minimum salary | minimum acceptable | minimum pay | lowest salary | floor salary": "50000"
   "any further comments on the expected package | further comments on the expected package | package comments": ""
+  "Any further comments on the expected package informed above?": "My salary expectation is NZD 50,000-70,000 per year, depending on the responsibilities and overall package. As I am based in New Zealand, NZD is my preferred currency; I am open to discussing an equivalent local-currency package where appropriate."
 
   # ── Location & travel ─────────────────────────────────────────────────────────
   "willing to travel | travel required | comfortable travelling | comfortable with travel | travel to client | travel between sites | travel to multiple sites | prepared to travel": "Yes"
