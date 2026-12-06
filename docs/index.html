@@ -129,8 +129,12 @@
     .pull-log-diagnostic-detail { margin-top: 5px; color: var(--c-muted); font-size: 11px; overflow-wrap: anywhere; }
     .pull-log-diagnostic-options { margin-top: 6px; color: var(--c-muted); font-size: 10px; }
     .pull-log-diagnostic-options summary { cursor: pointer; }
-    .pull-log-raw-toggle { margin-top: 7px; color: var(--c-muted); font-size: 11px; cursor: pointer; }
+    .pull-log-raw-toggle { position: relative; margin-top: 7px; padding-right: 32px; color: var(--c-muted); font-size: 11px; cursor: pointer; }
     .pull-log-raw-toggle:hover { color: var(--c-accent); }
+    .pull-log-copy { position: absolute; top: -4px; right: 0; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-muted); cursor: pointer; }
+    .pull-log-copy:hover, .pull-log-copy:focus-visible { border-color: var(--c-accent); color: var(--c-accent); outline: none; }
+    .pull-log-copy.copied { border-color: var(--c-green); color: var(--c-green); }
+    .pull-log-copy svg { width: 15px; height: 15px; }
     .pull-log-raw { margin-top: 7px; padding: 10px; overflow: auto; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-bg); color: var(--c-muted); font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
     .pull-log-empty { padding: 18px 4px; color: var(--c-muted); font-size: 13px; }
     @media (max-width: 600px) {
@@ -858,7 +862,7 @@
               <div class="pull-log-event-main"><span class="pull-log-event">${escapeHtml(event)}</span>${record.state ? `<span class="pull-log-state">${escapeHtml(String(record.state))}</span>` : ''}</div>
               ${facts ? `<div class="pull-log-facts">${facts}</div>` : ''}
               ${diagnosticMarkup}
-              <details class="pull-log-raw-toggle" data-raw-key="${escapeHtml(rawKey)}"${rawOpen ? ' open' : ''}><summary>View raw event data</summary><pre class="pull-log-raw">${escapeHtml(line)}</pre></details>
+              <details class="pull-log-raw-toggle" data-raw-key="${escapeHtml(rawKey)}"${rawOpen ? ' open' : ''}><summary>View raw event data</summary><button class="pull-log-copy" type="button" aria-label="Copy raw event data" title="Copy raw event data" onclick="copyPullLogRaw(event, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><pre class="pull-log-raw">${escapeHtml(line)}</pre></details>
             </div>
           </article>`;
         }).join('');
@@ -885,6 +889,40 @@
     button.setAttribute('aria-label', `Log order: ${pullLogNewestFirst ? 'newest to oldest' : 'oldest to newest'}`);
     button.setAttribute('aria-pressed', String(pullLogNewestFirst));
     loadPullLog();
+  }
+
+  async function copyPullLogRaw(clickEvent, button) {
+    clickEvent.preventDefault();
+    clickEvent.stopPropagation();
+    const raw = button.closest('.pull-log-raw-toggle')?.querySelector('.pull-log-raw')?.textContent || '';
+    const copyIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>';
+    const copiedIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(raw);
+      copied = true;
+    } catch {
+      const fallback = document.createElement('textarea');
+      fallback.value = raw;
+      fallback.setAttribute('readonly', '');
+      fallback.style.position = 'fixed';
+      fallback.style.opacity = '0';
+      document.body.appendChild(fallback);
+      fallback.select();
+      try { copied = document.execCommand('copy'); } catch {}
+      fallback.remove();
+    }
+    button.classList.toggle('copied', copied);
+    button.innerHTML = copied ? copiedIcon : copyIcon;
+    button.setAttribute('aria-label', copied ? 'Raw event data copied' : 'Copy failed');
+    button.title = copied ? 'Copied' : 'Copy failed';
+    window.setTimeout(() => {
+      if (!button.isConnected) return;
+      button.classList.remove('copied');
+      button.innerHTML = copyIcon;
+      button.setAttribute('aria-label', 'Copy raw event data');
+      button.title = 'Copy raw event data';
+    }, 1600);
   }
 
   document.getElementById('pull-log-list').addEventListener('toggle', event => {
