@@ -68,6 +68,17 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
+    .dashboard-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--c-border); margin: 2px 0 20px; }
+    .dashboard-tab { padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--c-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .dashboard-tab:hover { color: var(--c-text); }
+    .dashboard-tab[aria-selected="true"] { border-bottom-color: var(--c-accent); color: var(--c-accent); }
+    .dashboard-tab-panel[hidden] { display: none; }
+    .pull-log-tab-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 14px; }
+    .pull-log-tab-heading h2 { font-size: 16px; font-weight: 650; }
+    .pull-log-tab-heading p { margin-top: 3px; color: var(--c-muted); font-size: 12px; }
+    .pull-log-refresh { padding: 6px 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-text); font-size: 12px; cursor: pointer; }
+    .pull-log-refresh:hover { border-color: var(--c-accent); }
+
     .pull-log-list { display: grid; gap: 10px; max-height: 560px; overflow: auto; padding: 2px; }
     .pull-log-run { border: 1px solid var(--c-border); border-radius: 10px; overflow: hidden; background: var(--c-surface); box-shadow: 0 2px 8px #00000012; }
     .pull-log-run > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; color: var(--c-text); background: var(--c-surface2); transition: background .15s; }
@@ -310,7 +321,11 @@
     Local preview only: live job data, Mac mini status, and workflow controls require the
     <a href="https://jayreck996.github.io/py-job/">published dashboard</a>.
   </p>
-  <div class="pull-log-list" id="pull-log-list"></div>
+  <nav class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+    <button class="dashboard-tab" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">Jobs</button>
+    <button class="dashboard-tab" id="pull-log-tab" type="button" role="tab" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">PULL.log</button>
+  </nav>
+  <section class="dashboard-tab-panel" id="jobs-panel" role="tabpanel" aria-labelledby="jobs-tab">
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
       <div class="log-panel-header">
@@ -401,6 +416,14 @@
       <tbody id="tbody"></tbody>
     </table>
   </div>
+  </section>
+  <section class="dashboard-tab-panel" id="pull-log-panel" role="tabpanel" aria-labelledby="pull-log-tab" hidden>
+    <div class="pull-log-tab-heading">
+      <div><h2>PULL.log</h2><p>Live workflow and Mac mini polling events</p></div>
+      <button class="pull-log-refresh" type="button" onclick="loadPullLog()">Refresh</button>
+    </div>
+    <div class="pull-log-list" id="pull-log-list"></div>
+  </section>
 </div>
 
 <script>
@@ -408,7 +431,6 @@
   const SESSION_KEY = 'py-job-session';
   const LOCAL_PREVIEW = ['localhost', '127.0.0.1', '::1'].includes(location.hostname);
   const LOCAL_PREVIEW_MESSAGE = 'Live dashboard data and workflow actions are available on the published dashboard.';
-  if (LOCAL_PREVIEW) document.getElementById('pull-log-list').hidden = true;
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
   let _pullLogLoading = false;
@@ -432,6 +454,15 @@
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
       '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
     })[ch]);
+  }
+
+  function selectDashboardTab(name) {
+    const pullLog = name === 'pull-log';
+    document.getElementById('jobs-tab').setAttribute('aria-selected', String(!pullLog));
+    document.getElementById('pull-log-tab').setAttribute('aria-selected', String(pullLog));
+    document.getElementById('jobs-panel').hidden = pullLog;
+    document.getElementById('pull-log-panel').hidden = !pullLog;
+    if (pullLog) loadPullLog();
   }
 
   async function api(path, options = {}) {
@@ -710,9 +741,13 @@
   }
 
   async function loadPullLog() {
-    if (LOCAL_PREVIEW || _pullLogLoading) return;
-    _pullLogLoading = true;
     const list = document.getElementById('pull-log-list');
+    if (LOCAL_PREVIEW) {
+      list.textContent = LOCAL_PREVIEW_MESSAGE;
+      return;
+    }
+    if (_pullLogLoading) return;
+    _pullLogLoading = true;
     try {
       const data = await api('/api/pull-log');
       const records = data.records || [];
