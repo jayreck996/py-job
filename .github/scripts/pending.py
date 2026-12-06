@@ -41,6 +41,7 @@ ARCHIVED_NOTE_FRAGMENT = "job no longer accepting applications"
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
+PROFILE_JSON   = Path(os.environ.get("PROFILE_JSON", ""))
 
 LOG_FIELDS = ["run", "type", "pending", "flagged", "applied", "found"]
 
@@ -149,6 +150,17 @@ def load_resume_b64() -> str:
     return ""
 
 
+def load_profile() -> dict:
+    """Load the shared JSON profile checked out from jayreck996/JSON."""
+    if not PROFILE_JSON.is_file():
+        raise FileNotFoundError(f"Profile JSON not found: {PROFILE_JSON}")
+    with PROFILE_JSON.open(encoding="utf-8") as f:
+        profile = json.load(f)
+    if not isinstance(profile, dict):
+        raise ValueError("Profile JSON must contain an object")
+    return profile
+
+
 _GH_RETRY_DELAYS = [10, 30, 60, 120, 180]  # seconds; no retry on auth/404
 
 
@@ -243,7 +255,7 @@ def _classify_apply_result(result: dict) -> dict:
     return result
 
 
-def apply_one(job: dict, resume_b64: str) -> dict:
+def apply_one(job: dict, resume_b64: str, profile: dict) -> dict:
     payload = json.dumps({
         "async": True,
         "request_key": os.environ.get("GITHUB_RUN_ID", "manual") + ":" + job["job_id"],
@@ -252,6 +264,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
         "phone":      PHONE,
         "resume_b64": resume_b64,
         "max_pages":  MAX_PAGES,
+        "profile":    profile,
     }).encode()
     headers = _auth_headers()
     headers["Content-Type"] = "application/json"
@@ -347,6 +360,11 @@ def main():
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     applied = archived = flagged = 0
     resume_b64 = load_resume_b64()
+    try:
+        profile = load_profile()
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"ERROR: could not load profile JSON: {error}", flush=True)
+        return 1
 
     for job in to_apply:
         # Re-check CSV state before dispatching — another run may have updated it
@@ -361,7 +379,7 @@ def main():
         job_started = time.time()
         append_pull_record("job-start", workflow=PULL_WORKFLOW, job_id=job["job_id"],
                            job_title=job.get("title", ""), company=job.get("company", ""), state="queued")
-        result = apply_one(job, resume_b64)
+        result = apply_one(job, resume_b64, profile)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
         if status in ("needs-review", "failed"):

@@ -24,6 +24,7 @@ listener.py serialises calls — never run concurrently with scrape_linkedin_job
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -49,6 +50,15 @@ def result(status: str, notes: str = "") -> None:
 
 
 def load_profile() -> dict:
+    supplied = os.environ.get("PYJOB_PROFILE_JSON")
+    if supplied:
+        try:
+            profile = json.loads(supplied)
+            if isinstance(profile, dict):
+                return profile
+            print("WARNING: supplied profile JSON is not an object", file=sys.stderr)
+        except json.JSONDecodeError as e:
+            print(f"WARNING: supplied profile JSON is invalid: {e}", file=sys.stderr)
     if not PROFILE_FILE.exists():
         return {}
     try:

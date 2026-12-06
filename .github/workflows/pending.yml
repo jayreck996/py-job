@@ -28,7 +28,7 @@ jobs:
           app-id: ${{ vars.DATA_APP_ID }}
           private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: YML
+          repositories: YML,JSON
           permission-contents: read
 
       - name: Check out YML
@@ -37,6 +37,15 @@ jobs:
           repository: jayreck996/YML
           ref: main
           path: YML
+          token: ${{ steps.pipeline_token.outputs.token }}
+
+      - name: Check out JSON profile
+        uses: actions/checkout@v4
+        with:
+          repository: jayreck996/JSON
+          ref: main
+          path: JSON
+          sparse-checkout: PY-JOB/JSON.json
           token: ${{ steps.pipeline_token.outputs.token }}
 
       - uses: actions/setup-python@v5
@@ -117,6 +126,7 @@ jobs:
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
+          PROFILE_JSON:            JSON/PY-JOB/JSON.json
         run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV

@@ -115,11 +115,13 @@ def run_scrape(keywords: str, location: str, max_results: int) -> tuple:
     return 200, output
 
 
-def run_apply(job_id: str, url: str, phone: str, resume_b64: str, max_pages: int = 6) -> tuple:
+def run_apply(job_id: str, url: str, phone: str, resume_b64: str, max_pages: int = 6, profile: dict | None = None) -> tuple:
     env = dict(os.environ)
     for key in ("ANTHROPIC_API_KEY",):
         if ENV.get(key):
             env[key] = ENV[key]
+    if profile is not None:
+        env["PYJOB_PROFILE_JSON"] = json.dumps(profile, ensure_ascii=False)
 
     # Write resume to a temp file so apply_linkedin_job.py can upload it via Playwright
     tmp_resume = None
@@ -266,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
                 with _run_lock:
                     _, output = run_apply(
                         str(body["job_id"]), str(body["url"]), body.get("phone", ""),
-                        body.get("resume_b64", ""), int(body.get("max_pages", 6)))
+                        body.get("resume_b64", ""), int(body.get("max_pages", 6)), body.get("profile"))
                 return json.loads(output)
             task = TASKS.submit(str(body["job_id"]), str(body["request_key"]), execute)
             self._send_json(202, json.dumps(task))
@@ -288,7 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             max_pages  = int(body.get("max_pages", 6))
             log(f"apply request job_id={job_id} resume={'yes' if resume_b64 else 'no'} max_pages={max_pages}")
             with _run_lock:
-                status, out = run_apply(job_id, url, phone, resume_b64, max_pages)
+                status, out = run_apply(job_id, url, phone, resume_b64, max_pages, body.get("profile"))
 
         self._send_json(status, out)
 
