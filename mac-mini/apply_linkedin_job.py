@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 from check_applied import application_status, visible
-from form_fields import fill_fields, FORM_DIAGNOSTICS
+from form_fields import fill_fields, FORM_DIAGNOSTICS, _capture_fields
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
@@ -180,6 +180,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                 "[role='alert']"
             )
             err_msgs = [e.inner_text().strip() for e in err_els if e.inner_text().strip()]
+            _capture_fields(modal, _page_num + 1, err_msgs)
             if err_msgs:
                 detail = "; ".join(err_msgs)
             else:
@@ -187,7 +188,18 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                 text_snip = " | ".join(
                     t.strip() for t in (prev_modal_text or "").splitlines() if t.strip()
                 )[:600]
-                detail = f"silent validation block | page text: {text_snip}"
+                page_fields = [field for field in FORM_DIAGNOSTICS if field.get('page') == _page_num + 1]
+                invalid_fields = [field for field in page_fields if field.get('validation_message')]
+                validation = "; ".join(
+                    f"{field['question']}: {field['validation_message']}" for field in invalid_fields
+                )[:300]
+                field_summary = "; ".join(
+                    f"{field['question']} [{field['field_type']}{', required' if field['required'] else ''}]"
+                    for field in page_fields
+                )[:300]
+                detail = f"silent validation block | page text: {text_snip} | fields: {field_summary}"
+                if validation:
+                    detail += f" | browser validation: {validation}"
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text = current_modal_text
 

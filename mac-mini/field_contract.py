@@ -1,9 +1,52 @@
-"""Versioned JSON descriptions for browser controls sent to the answer selector."""
+"""Versioned JSON descriptions and value checks for LinkedIn form controls."""
 import hashlib
+import re
+from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlsplit
 
 TYPES = {'text', 'email', 'tel', 'number', 'url', 'password', 'search',
-         'date', 'datetime-local', 'month', 'week', 'time', 'range',
-         'select', 'combobox', 'radio', 'checkbox', 'file', 'textarea', 'unknown'}
+         'date', 'datetime', 'datetime-local', 'month', 'week', 'time', 'range', 'color',
+         'select', 'combobox', 'radio', 'checkbox', 'file', 'hidden', 'button', 'submit',
+         'reset', 'image', 'textarea', 'unknown'}
+
+_RADIO_QUESTION_SCRIPT = """(e, data) => {
+  const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
+  const optionTexts = new Set(data.options.map(value => clean(value).toLocaleLowerCase()));
+  const radioIds = new Set(data.ids.filter(Boolean));
+  const modal = e.closest('dialog,[role="dialog"]');
+  const group = e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-section__grouping') || e.parentElement;
+  const boundary = group?.parentElement || e.parentElement?.parentElement?.parentElement || modal;
+  const isOptionLabel = node => node.tagName === 'LABEL' && (
+    node.querySelector('input[type="radio"],[role="radio"]') || radioIds.has(node.htmlFor)
+  );
+  const usable = value => {
+    const text = clean(value);
+    return text && !optionTexts.has(text.toLocaleLowerCase()) ? text : '';
+  };
+  for (let node = e; node && node !== modal; node = node.parentElement) {
+    const refs = (node.getAttribute('aria-labelledby') || '').split(/\\s+/);
+    for (const id of refs) {
+      const label = document.getElementById(id);
+      const text = label ? usable(label.innerText || label.textContent) : '';
+      if (text) return text;
+    }
+    const aria = usable(node.getAttribute('aria-label'));
+    if (aria) return aria;
+    const candidates = node.querySelectorAll(
+      'legend,[data-test-form-element-label],.fb-dash-form-element__label,' +
+      '.jobs-easy-apply-form-section__grouping-label,.jobs-easy-apply-form-element__label,' +
+      '[class*="form-element__label"],[class*="grouping-label"],label'
+    );
+    for (const candidate of candidates) {
+      if (isOptionLabel(candidate)) continue;
+      const text = usable(candidate.innerText || candidate.textContent);
+      if (text) return text;
+    }
+    if (node === boundary) break;
+  }
+  return '';
+}"""
 
 
 def field_record(question, field_type='text', options=(), required=False, constraints=None):
@@ -29,23 +72,99 @@ def describe(control, question):
       constraints: Object.fromEntries(['min','max','step','minlength','maxlength','pattern','accept','multiple']
         .filter(name => e.hasAttribute(name)).map(name => [name,e.getAttribute(name)]))
     })""")
-    return field_record(question, metadata['type'], required=metadata['required'],
+    options = control.evaluate("""e => e.tagName === 'SELECT'
+      ? [...e.options].filter(o => o.value !== '' && !o.disabled).map(o => (o.label || o.innerText || '').trim())
+      : []""")
+    return field_record(question, metadata['type'], options, required=metadata['required'],
                         constraints=metadata['constraints'])
 
 
+def validate_value(field, value):
+    """Return a short reason when a preset cannot safely fit the HTML field."""
+    kind = field.get('type', 'unknown')
+    constraints = field.get('constraints') or {}
+    if kind in {'password', 'file', 'hidden', 'button', 'submit', 'reset', 'image', 'unknown'}:
+        return f'{kind} fields need explicit browser-side handling'
+    if value is None or isinstance(value, (dict, list)):
+        return 'preset is not a scalar value'
+    text = str(value).strip()
+    if not text:
+        return 'preset is empty'
+
+    try:
+        if kind in {'number', 'range'}:
+            number = Decimal(text)
+            if not number.is_finite():
+                return 'value is not a finite number'
+            minimum = constraints.get('min')
+            maximum = constraints.get('max')
+            step = constraints.get('step')
+            if minimum not in (None, '') and number < Decimal(str(minimum)):
+                return 'value is below the field minimum'
+            if maximum not in (None, '') and number > Decimal(str(maximum)):
+                return 'value is above the field maximum'
+            if step not in (None, '', 'any'):
+                step_value = Decimal(str(step))
+                base = Decimal(str(minimum)) if minimum not in (None, '') else Decimal(0)
+                if step_value > 0 and (number - base) % step_value != 0:
+                    return 'value does not match the field step'
+        elif kind == 'date':
+            parsed = date.fromisoformat(text)
+            minimum, maximum = constraints.get('min'), constraints.get('max')
+            if minimum and parsed < date.fromisoformat(str(minimum)):
+                return 'value is below the field minimum'
+            if maximum and parsed > date.fromisoformat(str(maximum)):
+                return 'value is above the field maximum'
+        elif kind in {'datetime-local', 'datetime'}:
+            parsed = datetime.fromisoformat(text)
+            minimum, maximum = constraints.get('min'), constraints.get('max')
+            if minimum and parsed < datetime.fromisoformat(str(minimum)):
+                return 'value is below the field minimum'
+            if maximum and parsed > datetime.fromisoformat(str(maximum)):
+                return 'value is above the field maximum'
+        elif kind == 'time':
+            parsed = time.fromisoformat(text)
+            minimum, maximum = constraints.get('min'), constraints.get('max')
+            if minimum and parsed < time.fromisoformat(str(minimum)):
+                return 'value is below the field minimum'
+            if maximum and parsed > time.fromisoformat(str(maximum)):
+                return 'value is above the field maximum'
+        elif kind == 'month' and not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', text):
+            return 'month must use YYYY-MM format'
+        elif kind == 'week' and not re.fullmatch(r'\d{4}-W(0[1-9]|[1-4]\d|5[0-3])', text):
+            return 'week must use YYYY-Www format'
+        elif kind == 'email' and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', text):
+            return 'value is not a valid email address'
+        elif kind == 'url':
+            parsed = urlsplit(text)
+            if parsed.scheme not in {'http', 'https'} or not parsed.hostname:
+                return 'URL must include http(s) and a host'
+        elif kind == 'color' and not re.fullmatch(r'#[0-9a-fA-F]{6}', text):
+            return 'color must be a hexadecimal value'
+    except (InvalidOperation, TypeError, ValueError, OverflowError):
+        return f'value does not match {kind} format'
+
+    minimum_length = constraints.get('minlength')
+    maximum_length = constraints.get('maxlength')
+    try:
+        if minimum_length not in (None, '') and len(text) < int(minimum_length):
+            return 'value is shorter than the field minimum length'
+        if maximum_length not in (None, '') and len(text) > int(maximum_length):
+            return 'value exceeds the field maximum length'
+    except (TypeError, ValueError):
+        return 'field length constraints could not be validated'
+    pattern = constraints.get('pattern')
+    if pattern:
+        try:
+            if not re.fullmatch(str(pattern), text):
+                return 'value does not match the field pattern'
+        except re.error:
+            return 'field pattern could not be validated'
+    return ''
+
+
 def radio_record(controls):
-    """Separate shared question ARIA labels from per-option visible text."""
-    shared = {control.get_attribute('aria-label') for control in controls}
-    question = next(iter(shared)) if len(shared) == 1 and None not in shared else ''
-    if not question:
-        question = controls[0].evaluate("""e => {
-          const group=e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element');
-          if (!group) return '';
-          const ids=(group.getAttribute('aria-labelledby')||'').split(/\\s+/);
-          return group.querySelector('legend')?.innerText ||
-            ids.map(id=>document.getElementById(id)?.textContent||'').join(' ').trim() ||
-            group.getAttribute('aria-label') || '';
-        }""")
+    """Extract one consistent radio question and option list for matching and Ollama."""
     options = []
     for control in controls:
         text = control.evaluate("""e => {
@@ -59,13 +178,42 @@ def radio_record(controls):
           return e.getAttribute('aria-label') || '';
         }""")
         options.append(text)
-    return field_record(question or 'Unanswered radio question', 'radio', options, required=True)
+    radio_ids = [control.get_attribute('id') or '' for control in controls]
+    question = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': radio_ids})
+    is_required = any(control.evaluate("""e => e.required || e.getAttribute('aria-required') === 'true' ||
+      [...(e.labels || [])].some(label => label.innerText.includes('*'))""") for control in controls)
+    is_required = is_required or controls[0].evaluate("""e => {
+      const g=e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-section__grouping');
+      return !!g && (g.required === true || g.getAttribute('aria-required') === 'true' || !!g.querySelector('legend')?.innerText.includes('*'));
+    }""")
+    return field_record(question or 'Unanswered radio question', 'radio', options, required=is_required)
+
+
+def custom_radio_record(control):
+    """Build the same question/options contract for ARIA radio groups."""
+    data = control.evaluate("""e => {
+      const modal = e.closest('dialog,[role="dialog"]');
+      const group = e.closest('[role="radiogroup"],[role="group"],fieldset') || e.parentElement;
+      const radios = [...(group?.querySelectorAll('[role="radio"]') || [e])];
+      const options = radios.map(r => (r.getAttribute('aria-label') || r.innerText || '').trim());
+      return {
+        options,
+        ids: radios.map(r => r.id || ''),
+        required: group?.getAttribute('aria-required') === 'true' || group?.required === true || e.getAttribute('aria-required') === 'true',
+        selected: radios.findIndex(r => r.getAttribute('aria-checked') === 'true' || r.getAttribute('aria-selected') === 'true'),
+        groupId: group?.id || ''
+      };
+    }""")
+    question = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
+    field = field_record(question or 'Unanswered radio question', 'radio', data['options'], required=data['required'])
+    field['selected_index'] = data['selected']
+    field['group_id'] = data['groupId']
+    return field
 
 
 def check_radio(control):
     """Use the visible label for styled, visually hidden native radio inputs."""
     frame = control.owner_frame()
-    expected = radio_record([control])
     if control.is_visible():
         control.check(timeout=5000)
     else:
@@ -82,8 +230,6 @@ def check_radio(control):
         if target is None:
             raise ValueError('No visible radio label found')
         target.click(timeout=5000)
-    for candidate in frame.query_selector_all('input[type="radio"]:checked'):
-        actual = radio_record([candidate])
-        if actual['question'] == expected['question'] and actual['options'] == expected['options']:
-            return True
+    if control.is_checked():
+        return True
     raise ValueError('Radio selection did not take effect')

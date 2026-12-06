@@ -295,6 +295,7 @@ async function reportPullLog(request, env) {
         source: item.source,
         preset_key: clean(item.preset_key, 160),
         selector_reason: clean(item.selector_reason, 180),
+        validation_message: clean(item.validation_message, 220),
         elapsed_ms: item.elapsed_ms,
         outcome: item.outcome,
       });

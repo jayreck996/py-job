@@ -1,5 +1,5 @@
 """Map unfamiliar questions to existing presets using local Ollama JSON output."""
-from field_contract import field_record
+from field_contract import field_record, validate_value
 
 import json
 import time
@@ -45,10 +45,14 @@ def select_answer(question, profile, field=None):
     return result.get("answer")
 
 
-def select_choice(question, options, profile, field_type="select"):
+def select_choice(question, options, profile, field_type="select", field=None):
     started = time.monotonic()
+    metadata = field or {}
+    contract = field_record(question, field_type, options,
+                            required=metadata.get("required", False),
+                            constraints=metadata.get("constraints", {}))
     result = _select(question, json.dumps(profile, sort_keys=True), tuple(options),
-                     json.dumps(field_record(question, field_type, options), sort_keys=True))
+                     json.dumps(contract, sort_keys=True))
     if "selected_option" not in result:
         UNANSWERABLE[question] = result.get("reason", "No validated matching option")
     _record_decision(question, field_type, options, result, started)
@@ -110,10 +114,15 @@ def _select(question, serialized, choices, serialized_field=None):
                 "Use only supplied facts. Respect countries, currencies, time units and negation. "
                 "For combined countries read each option to establish whether a saved status applies. "
                 "Missing or conflicting facts require needs_review=true and null selections. "
-                "Without choices, selected_option must be null. Never invent salary or work rights."
+                "Without choices, selected_option must be null. Never invent salary or work rights. "
+                "The field object describes native/custom text, numeric, date, checkbox, radio, select, "
+                "autocomplete, and other controls. Match the answer to its type and constraints. "
+                "For checkboxes, answer only from a preset fact; do not assume consent or disclosure. "
+                "For file/password/hidden/button controls, request review because Python handles those "
+                "through dedicated browser logic rather than text answers."
 
             )},
-            {"role": "user", "content": json.dumps({"field": field, "question": question, "options": choices, "presets": presets})},
+            {"role": "user", "content": json.dumps({"field": field, "presets": presets})},
         ],
     }
     try:
@@ -170,8 +179,9 @@ def _select(question, serialized, choices, serialized_field=None):
                 date.fromisoformat(value)
             except ValueError:
                 return {"reason": "Date requires a configured ISO date"}
-        if field["type"] in ("file", "password", "unknown"):
-            return {"reason": "Field requires explicit browser-side handling"}
+        reason = validate_value(field, value)
+        if reason:
+            return {"reason": reason}
         return {"answer": value, "preset_key": key}
     except (OSError, ValueError, KeyError, TypeError) as error:
         return {"reason": "Ollama unavailable or invalid JSON (" + type(error).__name__ + ")"}
