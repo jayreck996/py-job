@@ -68,8 +68,9 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
-    .dashboard-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--c-border); margin: 2px 0 20px; }
+    .dashboard-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--c-border); margin: 2px 0 20px; }
     .dashboard-tab { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--c-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .dashboard-tab-group { display: inline-flex; align-items: center; gap: 9px; }
     .dashboard-tab:hover { color: var(--c-text); }
     .dashboard-tab[aria-selected="true"] { border-bottom-color: var(--c-accent); color: var(--c-accent); }
     .pull-log-tab-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--c-green); font-size: 10px; font-weight: 700; text-transform: uppercase; }
@@ -328,7 +329,10 @@
   </p>
   <nav class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
     <button class="dashboard-tab" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">Jobs</button>
-    <button class="dashboard-tab" id="pull-log-tab" type="button" role="tab" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">PULL.log<span class="pull-log-tab-indicator" id="pull-log-tab-indicator" role="status" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span></button>
+    <span class="dashboard-tab-group" role="presentation">
+      <button class="dashboard-tab" id="pull-log-tab" type="button" role="tab" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">PULL.log</button>
+      <span class="pull-log-tab-indicator" id="pull-log-tab-indicator" role="status" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span>
+    </span>
   </nav>
   <section class="dashboard-tab-panel" id="jobs-panel" role="tabpanel" aria-labelledby="jobs-tab">
   <div class="log-row" id="log-row" style="display:none">
