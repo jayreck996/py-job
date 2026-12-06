@@ -12,6 +12,16 @@ REQUIRED FORMAT FOR EACH ASSET ENTRY:
 
 ####### <!-- ANCHOR MARKER - ADD ALL NEW ASSET ENTRIES DIRECTLY BELOW THIS LINE, NEVER DELETE OR EDIT PREVIOUS ASSET ENTRIES-->
 
+## ASSET:py-job 2026-12-06 16:18 → Field contract pushed and Mac mini prepared for manual review
+
+Pushed commit `75bf0be` to `main` with the shared field JSON contract, Ollama selection validation, Python field handling, and Worker persistence for browser validation messages. The Pages deployment for this commit completed successfully in run [47602207529](https://github.com/jayreck996/py-job/actions/runs/47602207529). Deployed Worker version `51d91abc-13ab-4a8d-9f62-cb589092dd49`.
+
+Synced `apply_linkedin_job.py`, `field_contract.py`, `form_fields.py`, and `ollama_answers.py` to the Mac mini, preserving its pre-existing profile-JSON handoff change in `listener.py`/`apply_linkedin_job.py`. Restarted `com.py-job.linkedin-listener`; it is running on port 8789, and an unauthenticated `/apply` request returned HTTP 401 as expected. The Python files compiled on the Mac mini.
+
+Canceled review run [47601735039](https://github.com/jayreck996/py-job/actions/runs/47601735039). GitHub cancellation alone left its Mac mini child running, so stopped that specific process for job `4481299454`; its task record ended as `needs-review` with no notes. Whether LinkedIn had already accepted that application was not independently verified; check its status before retrying it to avoid a duplicate submission.
+
+No new review run or application was started for verification. The dashboard is ready for a manual review dispatch with the pushed code. `local_dashboard.py` and `mac-mini/profile.yml` edits remain local and were excluded from this push.
+
 ## ASSET:py-job 2026-12-06 16:09 → PULL.log chronological sort control
 
 Added a sort toggle to the PULL.log tab. It defaults to oldest-to-newest and switches to newest-to-oldest; the chosen order applies to both the run/job segments and events within each segment, including after refresh. Entries with missing or invalid timestamps remain at the end. The sort state is held in the page session and resets to oldest-first after a full reload.
