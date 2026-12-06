@@ -9,6 +9,7 @@ from ollama_answers import select_answer, select_choice, select_option_ids, UNAN
 
 FORM_DIAGNOSTICS = []
 ANSWER_SOURCES = {}
+FIELD_OPTIONS = {}
 
 
 def _record_field(field, page_num, has_value, selected_option=None, valid=True, field_issue=False,
@@ -18,6 +19,8 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
                                                     [item.get('label', '') for item in field.get('options', [])])['field_id']
     decision = next((item for item in reversed(DECISIONS) if item.get('question') == question), None)
     options = [str(item.get('label', ''))[:100] for item in field.get('options', [])[:12]]
+    if not options:
+        options = FIELD_OPTIONS.get(question, [])[:12]
     if not options and decision:
         options = decision.get('options', [])[:12]
     if selected_option is None and decision and decision.get('selected_option') is not None:
@@ -32,6 +35,8 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
         'page': max(1, int(page_num)),
         'question': question,
         'field_type': str(field.get('type', 'unknown'))[:32],
+        'answer_format': str(field.get('answer_format') or
+                             (field.get('constraints') or {}).get('expected_format') or '')[:32],
         'required': required_field,
         'options': options,
         'selected_option': str(selected_option)[:120] if selected_option is not None else None,
@@ -264,6 +269,52 @@ def configured_value(question, kind, profile, phone, lookup):
     return None
 
 
+def _preferred_autocomplete_value(question, profile, answer):
+    """Prefer the canonical profile location over a shorter city alias."""
+    keys = words(question)
+    if keys & {'city', 'location'} and not keys & {'work', 'preferred', 'office', 'remote', 'relocation'}:
+        canonical = profile.get('location')
+        if isinstance(canonical, str) and canonical.strip():
+            return canonical.strip()
+    return answer
+
+
+def _matching_autocomplete_option(question, answer, options, profile):
+    """Prefer a unique literal match before fuzzy word matching suggestions."""
+    keys = words(question)
+    canonical = profile.get('location') if keys & {'city', 'location'} else None
+    target = canonical if isinstance(canonical, str) and canonical.strip() else answer
+    if isinstance(target, str) and target.strip():
+        normalize = lambda value: re.sub(r'[^\w]+', ' ', str(value).casefold()).strip()
+        literal = [i for i, option in enumerate(options) if normalize(option) == normalize(target)]
+        if len(literal) == 1:
+            return literal[0]
+    return matching_option(answer, options) if answer is not None else None
+
+
+def _numeric_salary_preset(question, profile):
+    """Resolve numeric-only salary questions from explicit numeric salary facts."""
+    keys = words(question)
+    if 'salary' not in keys or not (keys & {'expectation', 'expectations', 'expected'}):
+        return None
+    if not keys & {'numeric', 'numerical', 'figure', 'number', 'only'}:
+        return None
+    answers = set()
+    for section in ('prefill', 'screening_answers'):
+        values = profile.get(section, {})
+        if not isinstance(values, dict):
+            continue
+        for aliases, value in values.items():
+            alias_keys = words(aliases)
+            if 'salary' not in alias_keys or alias_keys & {'range', 'minimum', 'current', 'history', 'currency'}:
+                continue
+            if not alias_keys & {'expectation', 'expectations', 'annual', 'nzd'}:
+                continue
+            if isinstance(value, (str, int, float)) and re.fullmatch(r'\s*\d+(?:\.\d+)?\s*', str(value)):
+                answers.add(str(value).strip())
+    return answers.pop() if len(answers) == 1 else None
+
+
 def _dedupe_option_controls(controls):
     """Drop duplicate autocomplete wrappers/labels while keeping their live element handles."""
     records, handles, seen_labels, seen_ids = [], [], set(), set()
@@ -405,6 +456,8 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
         is_autocomplete = control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both')
         answer = configured_value(question, kind, profile, phone,
                                   (deterministic_lookup or lookup) if is_autocomplete else lookup)
+        if is_autocomplete:
+            answer = _preferred_autocomplete_value(question, profile, answer)
         if answer is not None and ANSWER_SOURCES.get(question) in (None, 'none'):
             ANSWER_SOURCES[question] = 'profile'
         if answer is None or not str(answer).strip():
@@ -437,20 +490,16 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, det
                 suggestions = page.query_selector_all('[role="option"]')
             suggestions = [s for s in suggestions if s.is_visible() and s.get_attribute('aria-disabled') != 'true']
             option_records, suggestions = _dedupe_option_controls(suggestions)
+            FIELD_OPTIONS[question] = [item['label'] for item in option_records]
             option_labels = [item['label'] for item in option_records]
             selected_ids = []
-            index = matching_option(answer, option_labels)
+            index = _matching_autocomplete_option(question, answer, option_labels, profile)
             if index is not None:
                 selected_ids = [option_records[index]['id']]
             elif option_records:
                 selected_ids = select_option_ids(question, option_records, profile, 'combobox', field) or []
                 if selected_ids:
                     ANSWER_SOURCES[question] = 'ollama'
-            if not selected_ids and words(question) & {'city', 'location'}:
-                exact = [i for i, option in enumerate(option_records)
-                         if words(option['label']) == words(profile.get('location', answer))]
-                if len(exact) == 1:
-                    selected_ids = [option_records[exact[0]]['id']]
             selected_id = selected_ids[0] if selected_ids else None
             selected_index = next((i for i, item in enumerate(option_records) if item['id'] == selected_id), None)
             if selected_index is not None:
@@ -505,11 +554,16 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
     if page_num == 1:
         FORM_DIAGNOSTICS.clear()
         ANSWER_SOURCES.clear()
+        FIELD_OPTIONS.clear()
         UNANSWERABLE.clear()
         DECISIONS.clear()
     field_context = {}
     deterministic_lookup = lookup
     def lookup(question, answers):
+        numeric_salary = _numeric_salary_preset(question, answers)
+        if numeric_salary is not None:
+            ANSWER_SOURCES[question] = 'preset'
+            return numeric_salary
         answer = deterministic_lookup(question, answers)
         if answer is not None:
             ANSWER_SOURCES[question] = 'preset'
@@ -540,6 +594,7 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
                     continue
                 question = label(control)
                 answer = deterministic_lookup(question, profile)
+                answer = _preferred_autocomplete_value(question, profile, answer)
                 control.click()
                 page.wait_for_timeout(300)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
@@ -553,8 +608,9 @@ def fill_fields(modal, page, profile, phone, lookup, resume_path=None, page_num=
                     options = modal.query_selector_all('[role="option"]')
                 options = [option for option in options if option.is_visible() and option.get_attribute('aria-disabled') != 'true']
                 option_records, options = _dedupe_option_controls(options)
+                FIELD_OPTIONS[question] = [item['label'] for item in option_records]
                 option_labels = [option['label'] for option in option_records]
-                index = matching_option(answer, option_labels) if answer is not None else None
+                index = _matching_autocomplete_option(question, answer, option_labels, profile)
                 selected_ids = [option_records[index]['id']] if index is not None else []
                 if index is None:
                     selected_ids = select_option_ids(question, option_records, profile, 'combobox',

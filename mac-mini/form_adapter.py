@@ -113,14 +113,15 @@ def adapt_field(field):
         'required': bool(adapted.get('required')),
         'options': options,
         'constraints': constraints,
-        'answer_format': 'option_ids[]' if multiple else ('option_id' if options else 'scalar'),
+        'answer_format': constraints.get('expected_format') or
+                         ('option_ids[]' if multiple else ('option_id' if options else 'scalar')),
     })
     return adapted
 
 
 def describe(control, question):
     metadata = control.evaluate("""e => ({
-      type: e.getAttribute('role') === 'combobox' ? 'combobox' :
+      type: e.getAttribute('role') === 'combobox' || ['list','both'].includes(e.getAttribute('aria-autocomplete')) ? 'combobox' :
         e.tagName === 'SELECT' ? 'select' : e.tagName === 'TEXTAREA' ? 'textarea' :
         (e.isContentEditable || e.getAttribute('role') === 'textbox') ? 'text' :
         e.type || e.getAttribute('role') || 'unknown',
@@ -139,6 +140,10 @@ def describe(control, question):
         constraints['contenteditable'] = True
     if metadata.get('role'):
         constraints['aria_role'] = metadata['role']
+    if re.search(r'\b(?:numeric(?:al)?\s+(?:figure|value)|number\s+only)\b', question, re.IGNORECASE):
+        constraints['expected_format'] = 'number'
+    elif str(constraints.get('inputmode', '')).casefold() in ('numeric', 'decimal') and metadata['type'] == 'text':
+        constraints['expected_format'] = 'number'
     if metadata['type'] == 'select' and control.evaluate('e => e.multiple'):
         constraints['multiple'] = True
     return field_record(question, metadata['type'], options, required=metadata['required'],
@@ -156,6 +161,14 @@ def validate_value(field, value):
     text = str(value).strip()
     if not text:
         return 'preset is empty'
+
+    if constraints.get('expected_format') == 'number':
+        try:
+            number = Decimal(text)
+            if not number.is_finite():
+                return 'value is not a finite number'
+        except (InvalidOperation, TypeError, ValueError, OverflowError):
+            return 'value must contain a numeric figure only'
 
     try:
         if kind in {'number', 'range'}:

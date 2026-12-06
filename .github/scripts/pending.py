@@ -255,6 +255,30 @@ def _classify_apply_result(result: dict) -> dict:
     return result
 
 
+def _apply_reason_code(status: str, notes: str) -> str:
+    """Map result notes to safe, compact polling-log reasons without copying page text."""
+    if status == "applied":
+        return "applied"
+    if status == "archived":
+        return "archived"
+    note = str(notes or "").casefold()
+    if "missing or invalid fields" in note:
+        return "field_validation"
+    if "stuck on form page" in note:
+        return "stuck_page_validation"
+    if "submit clicked without explicit submission confirmation" in note:
+        return "submit_unconfirmed"
+    if "no next/submit button found" in note:
+        return "navigation_button_missing"
+    if "form not completed after" in note:
+        return "page_limit_reached"
+    if "modal closed without success confirmation" in note:
+        return "modal_closed_unconfirmed"
+    if "timed out" in note or "timeout" in note:
+        return "task_timeout"
+    return "needs_review_unspecified" if status == "needs-review" else "apply_failed"
+
+
 def apply_one(job: dict, resume_b64: str, profile: dict) -> dict:
     payload = json.dumps({
         "async": True,
@@ -303,7 +327,9 @@ def apply_one(job: dict, resume_b64: str, profile: dict) -> dict:
                     result = _classify_apply_result(result.get("result", {}))
                     append_pull_record("task-complete", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
                                        job_title=job.get("title", ""), company=job.get("company", ""),
-                                       state=str(result.get("status", "completed")), elapsed_seconds=max(0, int(time.time() - started_at)))
+                                       state=str(result.get("status", "completed")),
+                                       reason_code=_apply_reason_code(str(result.get("status", "needs-review")), result.get("notes", "")),
+                                       elapsed_seconds=max(0, int(time.time() - started_at)))
                     _report_application_status(job["job_id"], str(result.get("status", "needs-review")), run_id, started_at)
                     break
                 now_monotonic = time.monotonic()
@@ -392,6 +418,7 @@ def main():
                                diagnostics=diagnostics[:40])
         append_pull_record("job-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
                            job_title=job.get("title", ""), company=job.get("company", ""),
+                           reason_code=_apply_reason_code(status, notes),
                            elapsed_seconds=max(0, int(time.time() - job_started)))
 
         rows_by_id[job["job_id"]]["status"] = status
