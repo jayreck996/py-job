@@ -779,7 +779,17 @@
       const data = await api('/api/pull-log');
       const records = data.records || [];
       const groups = new Map();
-      for (const line of String(data.text || '').split(/\r?\n/).filter(Boolean)) {
+      const lines = String(data.text || '').split(/\r?\n/).filter(Boolean);
+      const eventTime = line => {
+        try {
+          const timestamp = Date.parse(JSON.parse(line).timestamp || '');
+          return Number.isFinite(timestamp) ? timestamp : 0;
+        } catch {
+          return 0;
+        }
+      };
+      lines.sort((a, b) => eventTime(b) - eventTime(a));
+      for (const line of lines) {
         let record = {};
         try { record = JSON.parse(line); } catch {}
         const workflow = record.workflow || 'workflow';
