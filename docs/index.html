@@ -23,6 +23,7 @@
       --c-badge-pending-bg: #21262d; --c-badge-pending-fg: #8b949e;
       --c-badge-review-bg:  #3d2a00; --c-badge-review-fg:  #d29922;
       --c-badge-failed-bg:  #3d1215; --c-badge-failed-fg:  #f85149;
+      --c-badge-archived-bg: #30363d; --c-badge-archived-fg: #8b949e;
     }
     [data-theme="light"] {
       --c-bg:        #ffffff;
@@ -42,6 +43,7 @@
       --c-badge-pending-bg: #f0f0f0; --c-badge-pending-fg: #57606a;
       --c-badge-review-bg:  #fff8c5; --c-badge-review-fg:  #9a6700;
       --c-badge-failed-bg:  #ffebe9; --c-badge-failed-fg:  #cf222e;
+      --c-badge-archived-bg: #eaeef2; --c-badge-archived-fg: #57606a;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -145,6 +147,7 @@
     .stat-card.s-applied .count { color: var(--c-green); }
     .stat-card.s-pending .count { color: var(--c-accent); }
     .stat-card.s-review  .count { color: var(--c-yellow); }
+    .stat-card.s-archived .count { color: var(--c-muted); }
 
     .table-wrap { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -165,6 +168,7 @@
     .b-pending  { background: var(--c-badge-pending-bg); color: var(--c-badge-pending-fg); }
     .b-review   { background: var(--c-badge-review-bg);  color: var(--c-badge-review-fg); }
     .b-failed   { background: var(--c-badge-failed-bg);  color: var(--c-badge-failed-fg); }
+    .b-archived { background: var(--c-badge-archived-bg); color: var(--c-badge-archived-fg); }
 
     .job-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .job-title a { color: var(--c-accent); text-decoration: none; font-weight: 500; }
@@ -455,9 +459,10 @@
     pending:        ['b-pending',  'Pending'],
     'needs-review': ['b-review',   'Needs review'],
     failed:         ['b-failed',   'Failed'],
+    archived:       ['b-archived', 'Archived'],
   };
-  const CARD_CLS = { all:'s-all', pending:'s-pending', 'needs-review':'s-review', applied:'s-applied' };
-  const CARD_LBL = { all:'Total', pending:'Pending', 'needs-review':'Flagged', applied:'Applied' };
+  const CARD_CLS = { all:'s-all', pending:'s-pending', 'needs-review':'s-review', applied:'s-applied', archived:'s-archived' };
+  const CARD_LBL = { all:'Total', pending:'Pending', 'needs-review':'Flagged', applied:'Applied', archived:'Archived' };
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -531,6 +536,7 @@
       pending:        jobs.filter(j => j.status === 'pending').length,
       'needs-review': jobs.filter(j => j.status === 'needs-review' || j.status === 'failed').length,
       applied:        jobs.filter(j => j.status === 'applied').length,
+      archived:       jobs.filter(j => j.status === 'archived').length,
     };
     document.getElementById('stats').innerHTML = Object.keys(CARD_LBL).map(k =>
       `<div class="stat-card ${CARD_CLS[k]}${filter===k?' active':''}" onclick="setFilter('${k}')">

@@ -245,7 +245,7 @@ async function reportPullLog(request, env) {
     if (value) record[field] = value.slice(0, maxLength);
   }
   if (state) {
-    if (!["queued", "running", "applied", "needs-review", "failed", "poll-error", "completed", "pending"].includes(state)) {
+    if (!["queued", "running", "applied", "needs-review", "failed", "archived", "poll-error", "completed", "pending"].includes(state)) {
       return json(request, env, { error: "Invalid polling state." }, 400);
     }
     record.state = state;
@@ -353,7 +353,7 @@ async function reportApplicationStatus(request, env) {
   const startedAt = Number(body.started_at);
   const updatedAt = Number(body.updated_at);
   if (!/^\d{6,20}$/.test(jobId) || !/^\d{1,20}$/.test(runId) ||
-      !["queued", "running", "applied", "needs-review", "failed"].includes(state) ||
+      !["queued", "running", "applied", "needs-review", "failed", "archived"].includes(state) ||
       !Number.isFinite(startedAt) || !Number.isFinite(updatedAt) ||
       updatedAt < startedAt || updatedAt > Date.now() + 60_000) {
     return json(request, env, { error: "Invalid application status." }, 400);

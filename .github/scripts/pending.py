@@ -36,6 +36,7 @@ STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
 PULL_WORKFLOW = os.environ.get("PULL_WORKFLOW", RUN_MODE)
 MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
+ARCHIVE_NOTE = "Easy Apply button not found on this job page"
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
@@ -228,6 +229,16 @@ def fetch_latest_jobs() -> list | None:
     return None
 
 
+def _classify_apply_result(result: dict) -> dict:
+    if not isinstance(result, dict):
+        return {"status": "needs-review", "notes": "unexpected result from apply task"}
+    if str(result.get("notes", "")).strip() == ARCHIVE_NOTE:
+        result["status"] = "archived"
+    elif result.get("status") == "failed":
+        result["status"] = "needs-review"
+    return result
+
+
 def apply_one(job: dict, resume_b64: str) -> dict:
     payload = json.dumps({
         "async": True,
@@ -272,7 +283,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
             for poll in range(180):
                 state = str(result.get("state", "queued"))
                 if state == "completed":
-                    result = result["result"]
+                    result = _classify_apply_result(result.get("result", {}))
                     append_pull_record("task-complete", workflow=PULL_WORKFLOW, job_id=job["job_id"], task_id=task_id,
                                        job_title=job.get("title", ""), company=job.get("company", ""),
                                        state=str(result.get("status", "completed")), elapsed_seconds=max(0, int(time.time() - started_at)))
@@ -303,9 +314,7 @@ def apply_one(job: dict, resume_b64: str) -> dict:
                     continue
             else:
                 return {"status": "needs-review", "notes": f"Task {task_id} still pending; check before retrying"}
-        if result.get("status") == "failed":
-            result["status"] = "needs-review"
-        return result
+        return _classify_apply_result(result)
     return {"status": "needs-review", "notes": "apply endpoint unreachable after retry"}
 
 
@@ -332,7 +341,7 @@ def main():
     to_apply = pending if APPLY_CAP <= 0 else pending[:APPLY_CAP]
     rows_by_id = {r["job_id"]: r for r in rows}
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    applied = flagged = 0
+    applied = archived = flagged = 0
     resume_b64 = load_resume_b64()
 
     for job in to_apply:
@@ -369,6 +378,10 @@ def main():
             rows_by_id[job["job_id"]]["applied_at"] = now
             applied += 1
             print(f"  → applied", flush=True)
+        elif status == "archived":
+            rows_by_id[job["job_id"]]["applied_at"] = ""
+            archived += 1
+            print(f"  → archived: {notes[:100]}", flush=True)
         else:
             rows_by_id[job["job_id"]]["applied_at"] = ""
             flagged += 1
@@ -376,7 +389,7 @@ def main():
 
         save_jobs(JOBS_CSV, list(rows_by_id.values()))
 
-    print(f"\nResults: {applied} applied, {flagged} needs-review")
+    print(f"\nResults: {applied} applied, {archived} archived, {flagged} needs-review")
     save_jobs(JOBS_CSV, list(rows_by_id.values()))
     print(f"CSV updated: {JOBS_CSV}")
     if RUN_LOG:
