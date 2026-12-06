@@ -70,9 +70,10 @@
 
     .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
 
-    .dashboard-tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--c-border); margin: 2px 0 20px; }
+    .dashboard-tabs { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
     .dashboard-tab { display: inline-flex; align-items: center; gap: 9px; padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--c-muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
     .dashboard-tab-group { display: inline-flex; align-items: center; gap: 9px; }
+    .dashboard-tab-icon { width: 42px; justify-content: center; padding-inline: 10px; }
     .dashboard-tab:hover { color: var(--c-text); }
     .dashboard-tab[aria-selected="true"] { border-bottom-color: var(--c-accent); color: var(--c-accent); }
     .pull-log-tab-indicator { display: inline-flex; align-items: center; gap: 5px; color: var(--c-green); font-size: 10px; font-weight: 700; text-transform: uppercase; }
@@ -80,6 +81,12 @@
     .pull-log-tab-spinner { width: 12px; height: 12px; border: 2px solid var(--c-border); border-top-color: var(--c-green); border-radius: 50%; animation: pull-log-spin .8s linear infinite; }
     @keyframes pull-log-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .pull-log-tab-spinner { animation: none; border-color: var(--c-green); } }
+    @media (max-width: 700px) {
+      header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+      .dashboard-tabs { order: 3; flex-basis: 100%; border-top: 1px solid var(--c-border); padding-top: 4px; }
+      .dashboard-tab { padding: 8px 10px; font-size: 12px; }
+      .dashboard-tab-icon { flex: none; }
+    }
     .dashboard-tab-panel[hidden] { display: none; }
     .pull-log-tab-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 14px; }
     .pull-log-tab-heading h2 { font-size: 16px; font-weight: 650; }
@@ -87,7 +94,7 @@
     .pull-log-refresh { padding: 6px 10px; border: 1px solid var(--c-border); border-radius: 6px; background: var(--c-surface); color: var(--c-text); font-size: 12px; cursor: pointer; }
     .pull-log-refresh:hover { border-color: var(--c-accent); }
 
-    .pull-log-list { display: grid; gap: 10px; max-height: 560px; overflow: auto; padding: 2px; }
+    .pull-log-list { display: grid; gap: 10px; padding: 2px; }
     .pull-log-run { border: 1px solid var(--c-border); border-radius: 10px; overflow: hidden; background: var(--c-surface); box-shadow: 0 2px 8px #00000012; }
     .pull-log-run > summary { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; list-style: none; color: var(--c-text); background: var(--c-surface2); transition: background .15s; }
     .pull-log-run > summary::-webkit-details-marker { display: none; }
@@ -311,7 +318,15 @@
   <svg class="logo" width="20" height="20" viewBox="0 0 16 16">
     <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
   </svg>
-  <h1>py-job / LinkedIn Applications</h1>
+  <nav class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
+    <button class="dashboard-tab" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">py-job / LinkedIn Applications</button>
+    <span class="dashboard-tab-group" role="presentation">
+      <button class="dashboard-tab dashboard-tab-icon" id="pull-log-tab" type="button" role="tab" aria-label="PULL.log" title="PULL.log" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">
+        <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75A.75.75 0 0 1 2.75 1h10.5a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75H2.75a.75.75 0 0 1-.75-.75zm2.5 2a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h7a.75.75 0 0 0 0-1.5zm0 3a.75.75 0 0 0 0 1.5h4a.75.75 0 0 0 0-1.5z"/></svg>
+      </button>
+      <span class="pull-log-tab-indicator" id="pull-log-tab-indicator" role="status" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span>
+    </span>
+  </nav>
   <span class="sub" id="updated"></span>
   <button class="auth-action" id="auth-action" style="display:none" onclick="signOut()">Sign out</button>
   <button class="btn-theme" onclick="toggleTheme()" title="Toggle light/dark">
@@ -331,13 +346,6 @@
     Local preview only: live job data, Mac mini status, and workflow controls require the
     <a href="https://jayreck996.github.io/py-job/">published dashboard</a>.
   </p>
-  <nav class="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
-    <button class="dashboard-tab" id="jobs-tab" type="button" role="tab" aria-selected="true" aria-controls="jobs-panel" onclick="selectDashboardTab('jobs')">Jobs</button>
-    <span class="dashboard-tab-group" role="presentation">
-      <button class="dashboard-tab" id="pull-log-tab" type="button" role="tab" aria-selected="false" aria-controls="pull-log-panel" onclick="selectDashboardTab('pull-log')">PULL.log</button>
-      <span class="pull-log-tab-indicator" id="pull-log-tab-indicator" role="status" aria-live="polite" hidden><span class="pull-log-tab-spinner" aria-hidden="true"></span>Running</span>
-    </span>
-  </nav>
   <section class="dashboard-tab-panel" id="jobs-panel" role="tabpanel" aria-labelledby="jobs-tab">
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">

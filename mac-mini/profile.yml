@@ -100,6 +100,7 @@ screening_answers:
 
   # ── Availability & schedule ───────────────────────────────────────────────────
   "notice period | what is your notice period | how much notice | length of notice | notice required | current notice period | serving notice": "Immediately"
+  "If successful, when would you be available to start and what is your notice period?": "Immediately"
   "when can you start | start date | earliest start | available from | available to start | availability to start | commencement date | joining date": "Immediately"
   "start immediately | fill this position urgently | available immediately | can you start immediately | available to commence immediately | immediate start": "Yes"
   "willing to relocate | open to relocation | relocate for the role | relocate if required | prepared to relocate": "Yes"
@@ -118,6 +119,7 @@ screening_answers:
   # ── Salary & compensation ─────────────────────────────────────────────────────
   "salary expectation currency | preferred currency | currency of salary": "NZD"
   "salary expectation range | expectation range (gross | salary band | pay band": "50000 - 70000"
+  "What are your remuneration expectations for this role?": "60000"
   "nzd | new zealand dollar | nz dollar | salary in nzd | nz salary | pay in nzd": "60000"
   "salary expectation | expected salary | desired salary | salary requirement | target salary | preferred salary | salary expectations | what salary": "60000"
   "annual salary | annual compensation | annual remuneration | total annual | yearly salary | per annum | p.a.": "60000"
@@ -220,6 +222,8 @@ screening_answers:
   "background check | criminal background check | police check | criminal history check | police clearance | ministry of justice check": "Yes"
   "drug test | drug testing | substance test | pre-employment drug test | drug screen": "Yes"
   "criminal record | criminal conviction | criminal history | have a criminal record | any criminal convictions | convicted of a crime": "No"
+  "information provided in this application and in any resume enclosed is accurate": "Yes"
+  "investigation, disciplinary action, written warning, or dismissal process by a past or current employer": ""
   "security clearance | nz security clearance | government clearance | baseline clearance | secret clearance | hold a security clearance | have security clearance": "No"
   "willing to obtain security clearance | prepared to obtain clearance | able to obtain clearance | apply for security clearance": "Yes"
   "credit check | financial background check | credit history": "Yes"
