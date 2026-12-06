@@ -50,7 +50,7 @@ jobs:
           repository: jayreck996/JSON
           ref: main
           path: JSON
-          sparse-checkout: PY-JOB/JSON.json
+          sparse-checkout: PY-JOB/LINKEDIN/JSON.json
           token: ${{ steps.pipeline_token.outputs.token }}
 
       - uses: actions/setup-python@v5
@@ -134,7 +134,7 @@ jobs:
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
           XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
           XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
-          PROFILE_JSON:            JSON/PY-JOB/JSON.json
+          PROFILE_JSON:            JSON/PY-JOB/LINKEDIN/JSON.json
         run: python3 .github/scripts/pending.py
 
       - name: Publish updated jobs CSV
