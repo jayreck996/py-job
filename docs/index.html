@@ -465,6 +465,7 @@
   let _pullLogLoading = false;
   let pullLogNewestFirst = false;
   const _collapsedPullRuns = new Set();
+  const _expandedPullRawEvents = new Set();
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
   const _runConfirmTimers = {};
@@ -812,6 +813,12 @@
         group.company ||= record.company || '';
         group.lines.push(line);
       }
+      const rawEventKey = (record, line) => {
+        if (record.event_id) return String(record.event_id);
+        let hash = 2166136261;
+        for (let i = 0; i < line.length; i++) hash = Math.imul(hash ^ line.charCodeAt(i), 16777619);
+        return `${record.workflow || ''}:${record.run_id || ''}:${hash >>> 0}`;
+      };
       const segments = [...groups.entries()];
       list.innerHTML = segments.map(([key, group]) => {
         const open = !_collapsedPullRuns.has(key);
@@ -831,6 +838,8 @@
           const facts = Object.entries(record).filter(([name, value]) => !hiddenKeys.has(name) && value !== '' && value != null)
             .map(([name, value]) => `<span class="pull-log-fact">${escapeHtml(name.replace(/_/g, ' '))}: ${escapeHtml(String(value))}</span>`).join('');
           const diagnosticItems = Array.isArray(record.diagnostics) ? record.diagnostics : [];
+          const rawKey = rawEventKey(record, line);
+          const rawOpen = _expandedPullRawEvents.has(rawKey);
           const diagnosticMarkup = record.event === 'answer-debug'
             ? `<details class="pull-log-diagnostic-panel" open><summary>Field diagnostics · ${diagnosticItems.length}${record.diagnostic_status === 'no-fields' ? ' · no field data returned' : ''}</summary>
               ${diagnosticItems.length ? `<div class="pull-log-diagnostic-list">${diagnosticItems.map(item => `<div class="pull-log-diagnostic-field">
@@ -849,7 +858,7 @@
               <div class="pull-log-event-main"><span class="pull-log-event">${escapeHtml(event)}</span>${record.state ? `<span class="pull-log-state">${escapeHtml(String(record.state))}</span>` : ''}</div>
               ${facts ? `<div class="pull-log-facts">${facts}</div>` : ''}
               ${diagnosticMarkup}
-              <details class="pull-log-raw-toggle"><summary>View raw event data</summary><pre class="pull-log-raw">${escapeHtml(line)}</pre></details>
+              <details class="pull-log-raw-toggle" data-raw-key="${escapeHtml(rawKey)}"${rawOpen ? ' open' : ''}><summary>View raw event data</summary><pre class="pull-log-raw">${escapeHtml(line)}</pre></details>
             </div>
           </article>`;
         }).join('');
@@ -879,10 +888,16 @@
   }
 
   document.getElementById('pull-log-list').addEventListener('toggle', event => {
-    const run = event.target;
-    if (!(run instanceof HTMLDetailsElement) || !run.classList.contains('pull-log-run')) return;
-    if (run.open) _collapsedPullRuns.delete(run.dataset.runKey);
-    else _collapsedPullRuns.add(run.dataset.runKey);
+    const details = event.target;
+    if (!(details instanceof HTMLDetailsElement)) return;
+    if (details.classList.contains('pull-log-raw-toggle')) {
+      if (details.open) _expandedPullRawEvents.add(details.dataset.rawKey);
+      else _expandedPullRawEvents.delete(details.dataset.rawKey);
+      return;
+    }
+    if (!details.classList.contains('pull-log-run')) return;
+    if (details.open) _collapsedPullRuns.delete(details.dataset.runKey);
+    else _collapsedPullRuns.add(details.dataset.runKey);
   }, true);
 
   function fetchJobsCSV() {
