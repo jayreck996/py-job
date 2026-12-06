@@ -1,5 +1,5 @@
 """Fill application controls from configured facts and report unresolved fields."""
-from form_adapter import (describe, radio_record, checkbox_group_record, custom_radio_record,
+from input_contract import (describe, radio_record, checkbox_group_record, custom_radio_record,
                             custom_checkbox_group_record, check_radio, field_record, validate_value)
 
 import re

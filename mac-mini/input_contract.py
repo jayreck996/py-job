@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import math
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -10,6 +11,41 @@ TYPES = {'text', 'email', 'tel', 'number', 'url', 'password', 'search',
          'date', 'datetime', 'datetime-local', 'month', 'week', 'time', 'range', 'color',
          'select', 'combobox', 'radio', 'checkbox', 'file', 'hidden', 'button', 'submit',
          'reset', 'image', 'textarea', 'unknown'}
+
+_CONTROL_CHARS = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]')
+
+
+def clean_text(value, limit=2000):
+    """Normalize untrusted browser/profile text before putting it in a contract."""
+    if value is None:
+        return ''
+    text = _CONTROL_CHARS.sub(' ', str(value))
+    return re.sub(r'\s+', ' ', text).strip()[:limit]
+
+
+def sanitize_json(value, depth=0):
+    """Return bounded, JSON-only data while preserving scalar/list structure."""
+    if depth > 8:
+        return clean_text(value, 4000)
+    if value is None or isinstance(value, (bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return clean_text(value, 4000)
+    if isinstance(value, (list, tuple)):
+        return [sanitize_json(item, depth + 1) for item in value[:1000]]
+    if isinstance(value, dict):
+        result = {}
+        for raw_key, item in list(value.items())[:1000]:
+            key = clean_text(raw_key, 256)
+            if not key:
+                continue
+            if key in result:
+                key = f'{key}#{len(result)}'
+            result[key] = sanitize_json(item, depth + 1)
+        return result
+    return clean_text(value, 4000)
 
 _RADIO_QUESTION_SCRIPT = """(e, data) => {
   const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
@@ -51,24 +87,32 @@ _RADIO_QUESTION_SCRIPT = """(e, data) => {
 
 
 def field_record(question, field_type='text', options=(), required=False, constraints=None):
-    kind = field_type if field_type in TYPES else 'unknown'
+    kind = field_type if isinstance(field_type, str) and field_type in TYPES else 'unknown'
+    question = clean_text(question)
+    constraints = sanitize_json(constraints or {})
+    if not isinstance(constraints, dict):
+        constraints = {}
     normalized = []
     used_ids = set()
-    for index, option in enumerate(options):
+    if not isinstance(options, (list, tuple)):
+        options = ()
+    for index, option in enumerate(options[:1000]):
         if isinstance(option, dict):
-            label = str(option.get('label') or option.get('value') or option.get('aria_label') or '').strip()
-            option_id = str(option.get('id') or f'o{index}')
+            label = clean_text(option.get('label') or option.get('value') or option.get('aria_label') or '', 1000)
+            option_id = clean_text(option.get('id') or f'o{index}', 128)
             value = option.get('value')
         else:
-            label = str(option).strip()
+            label = clean_text(option, 1000)
             option_id = f'o{index}'
             value = None
+        if not option_id:
+            option_id = f'o{index}'
         if option_id in used_ids:
             option_id = f'{option_id}-{index}'
         used_ids.add(option_id)
         item = {'id': option_id, 'label': label}
         if value is not None:
-            item['value'] = str(value)
+            item['value'] = clean_text(value, 1000)
         normalized.append(item)
     identity_data = {'type': kind, 'question': question, 'required': bool(required),
                      'options': normalized, 'constraints': constraints or {}}
@@ -87,35 +131,46 @@ def field_record(question, field_type='text', options=(), required=False, constr
 
 def adapt_field(field):
     """Normalize a browser field record into the typed JSON contract sent to Ollama."""
-    adapted = dict(field)
+    adapted = dict(field) if isinstance(field, dict) else {}
     kind = adapted.get('type', 'unknown')
-    constraints = dict(adapted.get('constraints') or {})
+    constraints = sanitize_json(adapted.get('constraints') or {})
+    if not isinstance(constraints, dict):
+        constraints = {}
     options = []
     seen_ids = set()
-    for index, option in enumerate(adapted.get('options') or []):
+    raw_options = adapted.get('options') or []
+    if not isinstance(raw_options, (list, tuple)):
+        raw_options = []
+    for index, option in enumerate(raw_options[:1000]):
         if not isinstance(option, dict):
             option = {'label': option}
-        label = re.sub(r'\s+', ' ', str(option.get('label') or option.get('value') or option.get('aria_label') or '')).strip()
-        option_id = str(option.get('id') or f'o{index}')
+        label = clean_text(option.get('label') or option.get('value') or option.get('aria_label') or '', 1000)
+        option_id = clean_text(option.get('id') or f'o{index}', 128)
+        if not option_id:
+            option_id = f'o{index}'
         if option_id in seen_ids:
             option_id = f'{option_id}-{index}'
         seen_ids.add(option_id)
         item = {'id': option_id, 'label': label}
         if option.get('value') is not None:
-            item['value'] = str(option['value'])
+            item['value'] = clean_text(option['value'], 1000)
         options.append(item)
     multiple = constraints.get('multiple') is True or str(constraints.get('multiple', '')).lower() in ('true', '1', 'multiple')
     adapted.update({
         'schema_version': 3,
         'adapter_version': 1,
         'type': kind if kind in TYPES else 'unknown',
-        'question': re.sub(r'\s+', ' ', str(adapted.get('question') or '')).strip(),
-        'required': bool(adapted.get('required')),
+        'question': clean_text(adapted.get('question') or ''),
+        'required': adapted.get('required') is True or str(adapted.get('required', '')).lower() in ('true', '1'),
         'options': options,
         'constraints': constraints,
         'answer_format': constraints.get('expected_format') or
                          ('option_ids[]' if multiple else ('option_id' if options else 'scalar')),
     })
+    identity_data = {key: adapted[key] for key in ('type', 'question', 'required', 'options', 'constraints')}
+    adapted['field_id'] = hashlib.sha256(
+        json.dumps(identity_data, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')
+    ).hexdigest()[:16]
     return adapted
 
 
