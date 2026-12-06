@@ -111,9 +111,16 @@ def keyword_match(label: str, profile: dict) -> str | None:
             for alias in aliases.split("|"):
                 phrase = tokens(alias)
                 exact = phrase == question
-                if not exact and (set(question) | set(phrase)) & sensitive:
+                starts = [i for i in range(len(question) - len(phrase) + 1)
+                          if question[i:i+len(phrase)] == phrase] if phrase else []
+                # A long, specific saved fact may match a longer legal declaration.
+                # Do not accept it when the proposition itself is negated before the phrase.
+                explicit_fact = (len(phrase) >= 6 and starts and str(answer).casefold() in {"yes", "no"}
+                                 and not any(token in {"not", "never", "without", "no"}
+                                             for token in question[:starts[0]]))
+                if not exact and (set(question) | set(phrase)) & sensitive and not explicit_fact:
                     continue
-                if phrase and any(question[i:i+len(phrase)] == phrase for i in range(len(question))):
+                if starts:
                     candidates.append(((exact, len(phrase)), str(answer)))
     if not candidates:
         return None

@@ -5,7 +5,8 @@ from form_adapter import (describe, radio_record, checkbox_group_record, custom_
 import re
 import json
 from pathlib import Path
-from ollama_answers import select_answer, select_choice, select_option_ids, UNANSWERABLE, DECISIONS
+from ollama_answers import (select_answer, select_choice, select_option_ids,
+                            numeric_preset_bank, UNANSWERABLE, DECISIONS)
 
 FORM_DIAGNOSTICS = []
 ANSWER_SOURCES = {}
@@ -29,6 +30,9 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
     if not source:
         source = 'ollama' if decision else ('existing' if has_value else 'none')
     required_field = bool(field.get('required'))
+    if required_field and not has_value:
+        valid = False
+        field_issue = True
     outcome = 'invalid' if not valid else ('filled' if has_value else ('missing' if required_field else 'empty'))
     entry = {
         'field_id': field_id,
@@ -293,25 +297,13 @@ def _matching_autocomplete_option(question, answer, options, profile):
 
 
 def _numeric_salary_preset(question, profile):
-    """Resolve numeric-only salary questions from explicit numeric salary facts."""
+    """Resolve a single-figure salary question from all relevant numeric presets."""
     keys = words(question)
     if 'salary' not in keys or not (keys & {'expectation', 'expectations', 'expected'}):
         return None
-    if not keys & {'numeric', 'numerical', 'figure', 'number', 'only'}:
+    if keys & {'range', 'minimum', 'current', 'currency', 'comments', 'package'}:
         return None
-    answers = set()
-    for section in ('prefill', 'screening_answers'):
-        values = profile.get(section, {})
-        if not isinstance(values, dict):
-            continue
-        for aliases, value in values.items():
-            alias_keys = words(aliases)
-            if 'salary' not in alias_keys or alias_keys & {'range', 'minimum', 'current', 'history', 'currency'}:
-                continue
-            if not alias_keys & {'expectation', 'expectations', 'annual', 'nzd'}:
-                continue
-            if isinstance(value, (str, int, float)) and re.fullmatch(r'\s*\d+(?:\.\d+)?\s*', str(value)):
-                answers.add(str(value).strip())
+    answers = set(numeric_preset_bank(question, profile).values())
     return answers.pop() if len(answers) == 1 else None
 
 

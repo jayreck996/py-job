@@ -250,6 +250,16 @@ async function reportPullLog(request, env) {
     }
     record.state = state;
   }
+  if (body.reason_code != null && body.reason_code !== "") {
+    const reasons = new Set([
+      "applied", "archived", "field_validation", "stuck_page_validation",
+      "submit_unconfirmed", "navigation_button_missing", "page_limit_reached",
+      "modal_closed_unconfirmed", "task_timeout", "needs_review_unspecified", "apply_failed",
+    ]);
+    const reasonCode = String(body.reason_code);
+    if (!reasons.has(reasonCode)) return json(request, env, { error: "Invalid reason code." }, 400);
+    record.reason_code = reasonCode;
+  }
   for (const field of ["elapsed_seconds", "found", "new_jobs"]) {
     if (body[field] == null) continue;
     const value = Number(body[field]);
@@ -258,8 +268,9 @@ async function reportPullLog(request, env) {
   }
   if (event === "answer-debug") {
     const diagnostics = body.diagnostics;
-    const types = new Set(["text", "email", "tel", "number", "url", "password", "search", "date", "datetime-local", "month", "week", "time", "range", "select", "combobox", "radio", "checkbox", "file", "textarea", "unknown"]);
-    const sources = new Set(["preset", "profile", "ollama", "existing", "none"]);
+    const types = new Set(["text", "email", "tel", "number", "url", "password", "search", "date", "datetime", "datetime-local", "month", "week", "time", "range", "color", "select", "combobox", "radio", "checkbox", "file", "hidden", "button", "submit", "reset", "image", "textarea", "unknown"]);
+    const sources = new Set(["preset", "profile", "ollama", "existing", "none", "invalid-preset"]);
+    const answerFormats = new Set(["", "scalar", "number", "option_id", "option_ids[]"]);
     const outcomes = new Set(["filled", "missing", "invalid", "empty"]);
     const clean = (value, maxLength) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, maxLength);
     if (!jobId || !["captured", "no-fields"].includes(body.diagnostic_status) || !Array.isArray(diagnostics) || diagnostics.length > 40) {
@@ -272,6 +283,7 @@ async function reportPullLog(request, env) {
           !types.has(item.field_type) || typeof item.required !== "boolean" || typeof item.has_value !== "boolean" ||
           typeof item.field_issue !== "boolean" ||
           !sources.has(item.source) || !outcomes.has(item.outcome) || !Array.isArray(item.options) || item.options.length > 12 ||
+          (item.answer_format != null && !answerFormats.has(String(item.answer_format))) ||
           !Number.isSafeInteger(item.page) || item.page < 1 || item.page > 12 ||
           !Number.isSafeInteger(item.elapsed_ms) || item.elapsed_ms < 0 || item.elapsed_ms > 120000) {
         return json(request, env, { error: "Invalid answer diagnostic item." }, 400);
@@ -287,6 +299,7 @@ async function reportPullLog(request, env) {
         page: item.page,
         question: clean(item.question, 240),
         field_type: item.field_type,
+        answer_format: answerFormats.has(String(item.answer_format ?? "")) ? String(item.answer_format ?? "") : "",
         required: item.required,
         options: item.options.map((option) => clean(option, 100)),
         selected_option: item.selected_option == null ? null : clean(item.selected_option, 120),

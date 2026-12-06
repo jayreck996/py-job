@@ -140,7 +140,13 @@ def describe(control, question):
         constraints['contenteditable'] = True
     if metadata.get('role'):
         constraints['aria_role'] = metadata['role']
-    if re.search(r'\b(?:numeric(?:al)?\s+(?:figure|value)|number\s+only)\b', question, re.IGNORECASE):
+    question_words = set(re.findall(r'\w+', str(question).casefold()))
+    salary_single_figure = (
+        'salary' in question_words and question_words & {'expectation', 'expectations', 'expected'}
+        and not question_words & {'range', 'minimum', 'current', 'currency', 'comments', 'package'}
+    )
+    if (metadata['type'] in {'number', 'range'} or salary_single_figure or
+            re.search(r'\b(?:numeric(?:al)?\s+(?:figure|value)|number\s+only)\b', question, re.IGNORECASE)):
         constraints['expected_format'] = 'number'
     elif str(constraints.get('inputmode', '')).casefold() in ('numeric', 'decimal') and metadata['type'] == 'text':
         constraints['expected_format'] = 'number'
