@@ -189,7 +189,12 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                     f"{field['question']} [{field['field_type']}{', required' if field['required'] else ''}]"
                     for field in page_fields
                 )[:300]
-                detail = f"silent validation block | page text: {text_snip} | fields: {field_summary}"
+                btn_labels = [
+                    b.inner_text().strip() or b.get_attribute("aria-label") or ""
+                    for b in modal.query_selector_all("button")
+                    if b.is_visible() and (b.inner_text().strip() or b.get_attribute("aria-label"))
+                ]
+                detail = f"silent validation block | buttons: {btn_labels[:8]} | page text: {text_snip} | fields: {field_summary}"
                 if validation:
                     detail += f" | browser validation: {validation}"
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
