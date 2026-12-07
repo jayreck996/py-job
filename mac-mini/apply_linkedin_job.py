@@ -211,9 +211,14 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         # ── Advance / submit ──────────────────────────────────────────────────
         # Search the full page for the submit button: on LinkedIn's review page
         # it lives in a fixed footer outside the modal's DOM subtree.
+        # Scroll to bottom first so a fixed footer is fully rendered.
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        time.sleep(0.3)
         submit_btn = page.query_selector(
             "button[aria-label='Submit application'], "
-            "button:has-text('Submit application')"
+            "button[aria-label*='Submit'], "
+            "button:has-text('Submit application'), "
+            "button:has-text('Submit')"
         )
         next_btn = modal.query_selector(
             "button[aria-label='Continue to next step'], "
@@ -235,9 +240,12 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             # 'Review' (LinkedIn injects it dynamically on the final review page).
             for _ in range(5):
                 time.sleep(1)
+                page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 late_submit = page.query_selector(
                     "button[aria-label='Submit application'], "
-                    "button:has-text('Submit application')"
+                    "button[aria-label*='Submit'], "
+                    "button:has-text('Submit application'), "
+                    "button:has-text('Submit')"
                 )
                 if late_submit:
                     late_submit.click()
@@ -314,10 +322,6 @@ def main() -> None:
                 page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
                 time.sleep(2.5)
                 status, notes = application_status(page)
-            if status == "needs-review":
-                max_page = max((d.get("page", 0) for d in FORM_DIAGNOSTICS), default=0)
-                if 1 <= max_page <= 3:
-                    status = "pending"
             result(status, notes)
 
         except Exception as e:
