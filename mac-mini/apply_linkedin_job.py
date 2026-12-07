@@ -137,6 +137,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
     """
     modal_ever_seen    = False
     prev_modal_text    = ""
+    prev_page_counter  = ""
 
     for _page_num in range(max_pages):
         time.sleep(STEP_PAUSE_S)
@@ -158,14 +159,26 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         modal_ever_seen = True
 
         # ── Stuck-page detection ──────────────────────────────────────────────
-        # Compare pre-fill modal text to previous iteration; if unchanged, Next
-        # didn't advance the form (blocked by a validation error we can't satisfy).
-        # Skip when text is whitespace-only: LinkedIn review pages render their
-        # summary in shadow DOM / virtualised lists that inner_text() cannot see,
-        # so both snapshots would be empty even when the page IS advancing.
+        # Primary check: page counter (e.g. "6/7 pages") didn't advance after
+        # clicking Next/Review. This is reliable even when modal text is empty.
+        # Fallback: compare modal text for forms that don't show a counter.
+        _counter_match = re.search(r"\d+/\d+\s*pages?", modal.inner_text())
+        current_page_counter = _counter_match.group(0) if _counter_match else ""
         current_modal_text = modal.inner_text()
         _text_meaningful = bool(current_modal_text.strip())
-        if _page_num > 1 and prev_modal_text and _text_meaningful and current_modal_text == prev_modal_text:
+        _counter_stuck = (
+            _page_num > 1
+            and current_page_counter
+            and current_page_counter == prev_page_counter
+        )
+        _text_stuck = (
+            _page_num > 1
+            and not current_page_counter
+            and prev_modal_text
+            and _text_meaningful
+            and current_modal_text == prev_modal_text
+        )
+        if _counter_stuck or _text_stuck:
             err_els = modal.query_selector_all(
                 "[data-test-inline-feedback--error], "
                 ".artdeco-inline-feedback--error, "
@@ -202,7 +215,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                 if validation:
                     detail += f" | browser validation: {validation}"
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
-        prev_modal_text = current_modal_text
+        prev_modal_text   = current_modal_text
+        prev_page_counter = current_page_counter
 
         issues = fill_fields(modal, page, profile, phone, None, resume_path, _page_num + 1)
         if issues:
@@ -213,7 +227,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         # form_fields doesn't detect (no aria-label, no <label for=...>).
         # Check any unchecked checkbox in the modal that isn't a job-alert switch.
         _SKIP_CB = ("alert", "follow", "notification", "subscribe")
-        for _cb in modal.query_selector_all("input[type='checkbox']"):
+        for _cb in modal.query_selector_all("input[type='checkbox'], [role='checkbox']"):
             if not _cb.is_checked():
                 _aria = (_cb.get_attribute("aria-label") or "").lower()
                 if not any(kw in _aria for kw in _SKIP_CB):
@@ -242,6 +256,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         )
 
         if submit_btn:
+            submit_btn.scroll_into_view_if_needed()
+            time.sleep(0.3)
             submit_btn.click()
             time.sleep(3)
             if visible(page, SUCCESS_SEL):
@@ -262,6 +278,8 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                     "button:has-text('Submit')"
                 )
                 if late_submit:
+                    late_submit.scroll_into_view_if_needed()
+                    time.sleep(0.3)
                     late_submit.click()
                     time.sleep(3)
                     if visible(page, SUCCESS_SEL):
