@@ -22,13 +22,21 @@ BASE_SCHEMA = {
     "properties": {
         "field_id": {"type": "string"},
         "preset_key": {"type": ["string", "null"]},
-        "needs_review": {"type": "boolean"},
+        "needs_review": {"type": "boolean", "enum": [False]},
     },
     "required": ["field_id", "preset_key", "needs_review"],
     "additionalProperties": False,
 }
 MAX_OLLAMA_REQUEST_BYTES = 2_000_000
 MAX_OLLAMA_RESPONSE_BYTES = 64_000
+
+_FILTER_STOP = {
+    "a", "an", "the", "is", "are", "do", "does", "did", "have", "has",
+    "you", "your", "how", "many", "what", "which", "this", "that",
+    "of", "to", "in", "for", "with", "and", "or", "not", "as",
+    "be", "it", "us", "we", "please", "if", "any",
+}
+_FILTER_TOP_N = 25
 
 
 def _json_object_no_duplicates(pairs):
@@ -211,6 +219,17 @@ def _select(question, serialized, choices, serialized_field=None):
     available_presets = numeric_preset_bank(profile) if field.get('answer_format') == 'number' else preset_bank(profile)
     if field.get('answer_format') == 'number' and not available_presets:
         return {"reason": "No relevant single-number preset candidates were available"}
+    if len(available_presets) > _FILTER_TOP_N:
+        _ctx_words = (
+            set(re.findall(r"\w+", question.casefold()))
+            | set(re.findall(r"\w+", field.get("section_context", "").casefold()))
+        ) - _FILTER_STOP
+        scored = sorted(
+            available_presets.items(),
+            key=lambda kv: len(set(re.findall(r"\w+", str(kv[0]).casefold())) & _ctx_words),
+            reverse=True,
+        ) if _ctx_words else list(available_presets.items())
+        available_presets = dict(scored[:_FILTER_TOP_N])
     presets = {f"p{i}": {"source": clean_text(key, 1000), "value": sanitize_json(value)}
                for i, (key, value) in enumerate(available_presets.items())}
     if not question.strip() or question.startswith("Unanswered "):
