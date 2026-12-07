@@ -241,21 +241,25 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                         except Exception:
                             pass
 
-        # Some forms use a visible <label> with text "I consent" / "I agree" that
-        # is associated with a CSS-hidden <input type="checkbox"> — Playwright's
-        # is_visible() returns False for the input, so the loop above misses it.
-        # Click the label directly instead.
-        _CONSENT_LABEL_TEXT = ("i consent", "i agree", "i accept", "i acknowledge", "i confirm")
-        for _lbl in modal.query_selector_all("label"):
-            if not _lbl.is_visible():
+        # CSS-hidden checkboxes (w=0/h=0, opacity:0) can't be clicked directly —
+        # Playwright times out waiting for them to become visible.  For each one
+        # find its associated <label for="…"> and click that instead, which is
+        # what a real user does and what LinkedIn's JS listens to.
+        for _cb in modal.query_selector_all("input[type='checkbox']"):
+            if _cb.is_visible():
+                continue  # already handled by the visible-checkbox loop above
+            if _cb.is_checked():
                 continue
-            _ltext = (_lbl.inner_text() or "").strip().casefold()
-            if _ltext not in _CONSENT_LABEL_TEXT:
+            _aria = (_cb.get_attribute("aria-label") or "").lower()
+            if any(kw in _aria for kw in _SKIP_CB):
                 continue
-            _for = _lbl.get_attribute("for")
-            _inp = (page.query_selector(f"#{_for}") if _for else None) or \
-                   _lbl.query_selector("input[type='checkbox']")
-            if _inp is None or not _inp.is_checked():
+            _cb_id = _cb.get_attribute("id")
+            _lbl = (page.query_selector(f"label[for='{_cb_id}']") if _cb_id else None)
+            if _lbl is None:
+                _lbl = _cb.evaluate_handle(
+                    "e => e.closest('label')"
+                ).as_element()
+            if _lbl and _lbl.is_visible():
                 try:
                     _lbl.click(timeout=5000)
                 except Exception:
