@@ -160,8 +160,12 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         # ── Stuck-page detection ──────────────────────────────────────────────
         # Compare pre-fill modal text to previous iteration; if unchanged, Next
         # didn't advance the form (blocked by a validation error we can't satisfy).
+        # Skip when text is whitespace-only: LinkedIn review pages render their
+        # summary in shadow DOM / virtualised lists that inner_text() cannot see,
+        # so both snapshots would be empty even when the page IS advancing.
         current_modal_text = modal.inner_text()
-        if _page_num > 1 and prev_modal_text and current_modal_text == prev_modal_text:
+        _text_meaningful = bool(current_modal_text.strip())
+        if _page_num > 1 and prev_modal_text and _text_meaningful and current_modal_text == prev_modal_text:
             err_els = modal.query_selector_all(
                 "[data-test-inline-feedback--error], "
                 ".artdeco-inline-feedback--error, "
@@ -205,7 +209,9 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             return "needs-review", "Missing or invalid fields: " + "; ".join(issues)[:440]
 
         # ── Advance / submit ──────────────────────────────────────────────────
-        submit_btn = modal.query_selector(
+        # Search the full page for the submit button: on LinkedIn's review page
+        # it lives in a fixed footer outside the modal's DOM subtree.
+        submit_btn = page.query_selector(
             "button[aria-label='Submit application'], "
             "button:has-text('Submit application')"
         )
@@ -229,7 +235,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             # 'Review' (LinkedIn injects it dynamically on the final review page).
             for _ in range(5):
                 time.sleep(1)
-                late_submit = modal.query_selector(
+                late_submit = page.query_selector(
                     "button[aria-label='Submit application'], "
                     "button:has-text('Submit application')"
                 )
