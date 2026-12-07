@@ -38,7 +38,7 @@ SEARCH_URL_TMPL = (
     "?keywords={keywords}&geoId={geo_id}&f_AL=true{work_type_param}&sortBy=DD"
 )
 
-DEFAULT_GEO_IDS = ["105490917", "101165590", "102454443"]  # NZ, UK, Singapore
+DEFAULT_GEO_IDS = ["105490917", "101165590", "102454443", "102713980"]  # NZ, UK, Singapore, India
 
 GEO_IDS = {
     "new zealand":    "105490917",
@@ -47,15 +47,15 @@ GEO_IDS = {
     "uk":             "101165590",
     "singapore":      "102454443",
     "sg":             "102454443",
-    "thailand":       "115921592",
-    "th":             "115921592",
+    "india":          "102713980",
+    "in":             "102713980",
 }
 
 # UK, Singapore, Thailand: remote only.  NZ: all work types.
 GEO_WORK_TYPES: dict[str, str] = {
     "101165590": "&f_WT=2",  # UK — remote
     "102454443": "&f_WT=2",  # Singapore — remote
-    "115921592": "&f_WT=2",  # Thailand — remote
+    "102713980": "&f_WT=2",  # India — remote
 }
 
 NAV_TIMEOUT_MS  = 30_000
