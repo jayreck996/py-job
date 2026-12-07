@@ -47,12 +47,15 @@ GEO_IDS = {
     "uk":             "101165590",
     "singapore":      "102454443",
     "sg":             "102454443",
+    "thailand":       "115921592",
+    "th":             "115921592",
 }
 
-# UK and Singapore: remote only.  NZ: all work types.
+# UK, Singapore, Thailand: remote only.  NZ: all work types.
 GEO_WORK_TYPES: dict[str, str] = {
     "101165590": "&f_WT=2",  # UK — remote
     "102454443": "&f_WT=2",  # Singapore — remote
+    "115921592": "&f_WT=2",  # Thailand — remote
 }
 
 NAV_TIMEOUT_MS  = 30_000
