@@ -225,7 +225,20 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         elif next_btn:
             prev_modal_text = modal.inner_text()  # snapshot after fill, before click
             next_btn.click()
-            time.sleep(2)
+            # Poll up to 5 s for a submit button that may appear after clicking
+            # 'Review' (LinkedIn injects it dynamically on the final review page).
+            for _ in range(5):
+                time.sleep(1)
+                late_submit = modal.query_selector(
+                    "button[aria-label='Submit application'], "
+                    "button:has-text('Submit application')"
+                )
+                if late_submit:
+                    late_submit.click()
+                    time.sleep(3)
+                    if visible(page, SUCCESS_SEL):
+                        return "applied", ""
+                    return "needs-review", "submit clicked without explicit submission confirmation"
         else:
             # Collect visible button labels for diagnosis
             btns = [b.inner_text().strip() for b in modal.query_selector_all("button") if b.inner_text().strip()]
