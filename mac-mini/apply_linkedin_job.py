@@ -243,8 +243,13 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
 
         # CSS-hidden checkboxes (w=0/h=0, opacity:0) can't be clicked directly —
         # Playwright times out waiting for them to become visible.  For each one
-        # find its associated <label for="…"> and click that instead, which is
-        # what a real user does and what LinkedIn's JS listens to.
+        # find its associated <label for="…"> and click that instead.
+        # Guard: only act when the surrounding container text signals a
+        # privacy/consent/declaration context — avoids mis-clicking optional
+        # toggles like LinkedIn's "mark as top choice" feature.
+        _CONSENT_CTX = ("privacy", "consent", "declare", "declaration", "gdpr",
+                        "terms", "conditions", "notice", "agree", "agreement",
+                        "authorise", "authorize", "acknowledge")
         for _cb in modal.query_selector_all("input[type='checkbox']"):
             if _cb.is_visible():
                 continue  # already handled by the visible-checkbox loop above
@@ -253,12 +258,17 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
             _aria = (_cb.get_attribute("aria-label") or "").lower()
             if any(kw in _aria for kw in _SKIP_CB):
                 continue
+            _ctx = (_cb.evaluate(
+                "e => { const c = e.closest('fieldset,.fb-dash-form-element,"
+                ".jobs-easy-apply-form-element,[data-test-form-element],form')"
+                " || e.parentElement; return c ? c.innerText.toLowerCase() : ''; }"
+            ) or "")
+            if not any(kw in _ctx for kw in _CONSENT_CTX):
+                continue
             _cb_id = _cb.get_attribute("id")
             _lbl = (page.query_selector(f"label[for='{_cb_id}']") if _cb_id else None)
             if _lbl is None:
-                _lbl = _cb.evaluate_handle(
-                    "e => e.closest('label')"
-                ).as_element()
+                _lbl = _cb.evaluate_handle("e => e.closest('label')").as_element()
             if _lbl and _lbl.is_visible():
                 try:
                     _lbl.click(timeout=5000)
