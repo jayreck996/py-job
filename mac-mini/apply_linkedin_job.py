@@ -314,6 +314,10 @@ def main() -> None:
                 page.goto(args.url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
                 time.sleep(2.5)
                 status, notes = application_status(page)
+            if status == "needs-review":
+                max_page = max((d.get("page", 0) for d in FORM_DIAGNOSTICS), default=0)
+                if 1 <= max_page <= 3:
+                    status = "pending"
             result(status, notes)
 
         except Exception as e:
