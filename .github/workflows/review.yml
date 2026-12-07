@@ -1,13 +1,13 @@
 name: apply-review
 
-# Retries up to five jobs previously flagged as needs-review with a higher form-page cap (12).
-# Manual dispatch only — run after updating profile.yml screening answers.
+# Retries at most one job previously flagged as needs-review with a higher form-page cap (12).
+# Manual dispatch only — update the shared JSON profile before retrying unanswered questions.
 
 on:
   workflow_dispatch:
     inputs:
       job_ids:
-        description: "Optional comma-separated job IDs to review"
+        description: "Optional job ID to review (for Abano, enter 4481299454). One job maximum."
         required: false
         type: string
 
@@ -117,7 +117,7 @@ jobs:
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
-          APPLY_CAP:               "5"
+          APPLY_CAP:               "1"
           PHONE:                   ${{ secrets[steps.cfg.outputs.phone_secret_name] }}
           RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           RESUME_PDF:              ${{ steps.cfg.outputs.resume_pdf }}
