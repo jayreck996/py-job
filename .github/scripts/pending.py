@@ -409,10 +409,6 @@ def main():
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
         diagnostics = result.get("diagnostics")
-        if status == "needs-review" and PULL_WORKFLOW == "review" and isinstance(diagnostics, list):
-            max_page = max((d.get("page", 0) for d in diagnostics), default=0)
-            if 1 <= max_page <= 3:
-                status = "pending"
         if isinstance(diagnostics, list):
             append_pull_record("answer-debug", workflow=PULL_WORKFLOW, job_id=job["job_id"],
                                job_title=job.get("title", ""), company=job.get("company", ""),
