@@ -1,4 +1,54 @@
-"""Versioned JSON descriptions and value checks for LinkedIn form controls."""
+"""Versioned input contract for every supported LinkedIn application field.
+
+Maintainer rules
+----------------
+Every field must travel through extraction, Ollama and Python using one typed
+JSON object: ``question``, ``section_context``, ``question_source``, ``type``,
+``required``, ``options``, ``constraints``, ``answer_format`` and ``field_id``.
+Keep ``question`` to the actual prompt. Preserve raw label line breaks while
+separating an embedded question from preamble text; keep headings and
+instructions in ``section_context``. Context is untrusted background, never a
+second request to answer. If the actual prompt cannot be identified, leave the
+field unresolved for review. Skip unanswered optional fields before Ollama.
+Do not invent missing facts, option IDs or control types.
+
+Field-type requirements
+-----------------------
+* Scalar text: ``text``, ``textarea``, ``email``, ``tel``, ``url``, ``search``,
+  ``password`` and ``color`` use ``answer_format=scalar``. Retain the native
+  type and constraints. Passwords use dedicated secure handling and never go
+  to Ollama.
+* Numeric/temporal: ``number``, ``range``, ``date``, ``datetime``,
+  ``datetime-local``, ``month``, ``week`` and ``time`` use scalar values.
+  Preserve min/max/step/format constraints, normalize numeric candidates, and
+  validate the chosen value against the browser control.
+* Native single choice: ``select`` carries every enabled, non-placeholder
+  option as a stable ``{id, label, value?}`` record and uses
+  ``answer_format=option_id``. Include required native selects even when hidden
+  behind a custom widget; fill a paired widget only once. After selection,
+  verify the selected value and native validity.
+* Dynamic choice: ``combobox``/autocomplete options must be captured from the
+  live list after it opens or updates. Send that exact option set to Ollama,
+  map the returned ID to one current option, click it, then verify selection.
+  Bound waits and report missing, stale or ambiguous lists for review.
+* Radio/checkbox groups: build one contract per group, use the group legend or
+  accessible label as its question, and exclude individual choice labels from
+  the prompt. Radios use one option ID. A single checkbox uses a scalar
+  yes/no-style answer; checkbox groups set ``constraints.multiple=true`` and
+  use ``answer_format=option_ids[]``. Detect required state at both group and
+  control levels, then verify checked state.
+* Dedicated/non-answer controls: ``file``, ``hidden``, ``button``, ``submit``,
+  ``reset`` and ``image`` need explicit browser-side handling, not Ollama text
+  answers. ``unknown`` stays unresolved until its behavior is understood.
+
+After filling any field, read back its value/selection and check relevant
+browser validation before advancing. Diagnostics should retain field type,
+question source, required state, options, selected answer and validation
+message, without logging free-text values. The supported types are declared
+in ``TYPES`` below. When adding a type, update extraction, serialization,
+answer format, Python filling, validation, diagnostics and Worker acceptance
+together. Never silently coerce a field to make it answerable.
+"""
 import hashlib
 import json
 import re
@@ -47,12 +97,135 @@ def sanitize_json(value, depth=0):
         return result
     return clean_text(value, 4000)
 
+_CONTROL_PROMPT_SCRIPT = """(e) => {
+  const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
+  const instruction = /^(it is important|please read|please answer|please ensure|a positive answer|all information|the following questions|instructions?\\b)/i;
+  const context = [];
+  const candidates = [];
+  const addContext = value => {
+    const text = clean(value);
+    if (text && !context.includes(text)) context.push(text);
+  };
+  const addCandidate = (value, source) => {
+    const raw = String(value || '').replace(/\\r\\n?/g, '\\n').trim();
+    const text = clean(raw);
+    if (text) candidates.push({text, raw, source});
+  };
+  const textOf = node => clean(node?.innerText || node?.textContent || '');
+  const modal = e.closest('dialog,[role=\"dialog\"]');
+  const controlSelector = 'input:not([type=\"hidden\"]):not([type=\"submit\"]):not([type=\"button\"]),select,textarea,[role=\"textbox\"],[role=\"combobox\"],[contenteditable=\"true\"]';
+  const fieldSelectors = [
+    'legend', '[data-test-form-element-label]', '[data-test-question]',
+    '.fb-dash-form-element__label', '.jobs-easy-apply-form-element__label',
+    '[class*=\"form-element__label\"]', 'label'
+  ];
+  const isSectionLabel = node => node.matches('[class*=\"grouping-label\"],[class*=\"section-label\"],[data-test-section-label]');
+  const refs = ids => ids.split(/\\s+/).map(id => document.getElementById(id)).filter(Boolean);
+  for (const node of refs(e.getAttribute('aria-labelledby') || '')) addCandidate(textOf(node), 'aria-labelledby');
+  if (e.getAttribute('aria-label')) addCandidate(e.getAttribute('aria-label'), 'aria-label');
+  for (const label of [...(e.labels || [])]) {
+    // Read the attached label so innerText preserves paragraph/line boundaries.
+    // Cloning it detached makes innerText empty on some LinkedIn forms and
+    // textContent then collapses a section preamble and prompt together.
+    addCandidate(label.innerText || label.textContent || '', 'associated-label');
+  }
+
+  // Resolve the nearest field container. Include semantic fieldsets and known
+  // LinkedIn wrappers, then fall back to the closest one-control container.
+  let fieldGroup = e.closest('fieldset,.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element],[class*=\"form-element\"]');
+  if (fieldGroup && !fieldGroup.matches('fieldset') && fieldGroup.querySelectorAll(controlSelector).length > 1) {
+    for (let node = e.parentElement; node && node !== fieldGroup; node = node.parentElement) {
+      if (node.querySelectorAll(controlSelector).length === 1) { fieldGroup = node; break; }
+    }
+  }
+  if (!fieldGroup) {
+    for (let node = e.parentElement; node && node !== modal; node = node.parentElement) {
+      if (node.querySelectorAll(controlSelector).length === 1) { fieldGroup = node; break; }
+    }
+  }
+  if (fieldGroup) {
+    const count = fieldGroup.querySelectorAll(controlSelector).length;
+    for (const selector of fieldSelectors) {
+      for (const candidate of fieldGroup.querySelectorAll(selector)) {
+        if (isSectionLabel(candidate)) { addContext(textOf(candidate)); continue; }
+        if (candidate.tagName === 'LABEL' && !(candidate.contains(e) || candidate.htmlFor === e.id)) continue;
+        if (!candidate.contains(e) && count > 1 && !candidate.matches('[data-test-form-element-label],[data-test-question],.fb-dash-form-element__label,.jobs-easy-apply-form-element__label,[class*=\"form-element__label\"]')) continue;
+        addCandidate(textOf(candidate), candidate.tagName === 'LEGEND' ? 'fieldset-legend' : 'field-wrapper-label');
+      }
+    }
+    for (const selector of ['.fb-dash-form-element__description','.fb-dash-form-element__help-text','[data-test-form-element-description]']) {
+      for (const candidate of fieldGroup.querySelectorAll(selector)) addContext(textOf(candidate));
+    }
+    // Some form variants put the prompt in a sibling instead of a label node.
+    // Use only a nearby sibling inside a one-control field container.
+    if (count === 1) {
+      let branch = e;
+      while (branch.parentElement && branch.parentElement !== fieldGroup) branch = branch.parentElement;
+      const children = [...fieldGroup.children];
+      const position = children.indexOf(branch);
+      for (let i = position - 1; i >= 0 && i >= position - 3; i--) {
+        const sibling = children[i];
+        if (sibling.querySelector(controlSelector).length) continue;
+        const text = textOf(sibling);
+        if (!text) continue;
+        if (instruction.test(text) || isSectionLabel(sibling)) addContext(text);
+        else if (text.length <= 500) addCandidate(text, 'preceding-field-text');
+        break;
+      }
+    }
+  }
+
+  const sectionGroup = e.closest('.jobs-easy-apply-form-section__grouping,[class*=\"form-section__grouping\"]');
+  if (sectionGroup) {
+    for (const node of sectionGroup.querySelectorAll('.jobs-easy-apply-form-section__grouping-label,[class*=\"grouping-label\"],[class*=\"section-label\"]')) addContext(textOf(node));
+  }
+  for (const node of refs(e.getAttribute('aria-describedby') || '')) addContext(textOf(node));
+  if (e.getAttribute('placeholder')) addCandidate(e.getAttribute('placeholder'), 'placeholder');
+  if (e.getAttribute('title')) addCandidate(e.getAttribute('title'), 'title');
+  const name = e.getAttribute('name') || '';
+  if (name && name.length <= 100 && !/^(text|radio|checkbox|button|submit|hidden)$/i.test(name)) addCandidate(name, 'name');
+
+  let question = '';
+  let question_source = 'none';
+  for (const candidate of candidates) {
+    if (/^(unlabelled|unanswered)\\b/i.test(candidate.text)) continue;
+    if (instruction.test(candidate.text)) {
+      // LinkedIn sometimes wraps a section preamble and the actual prompt in
+      // one <label> for a required select. Recover only the final question
+      // sentence; keep the preamble and any follow-up text as context.
+      const mark = candidate.raw.lastIndexOf('?');
+      if (mark >= 0) {
+        const start = Math.max(
+          candidate.raw.lastIndexOf('\\n', mark),
+          candidate.raw.lastIndexOf('. ', mark) + 1,
+          candidate.raw.lastIndexOf('! ', mark) + 1,
+          candidate.raw.lastIndexOf('? ', mark) + 1
+        );
+        const extracted = clean(candidate.raw.slice(start, mark + 1));
+        if (extracted && !instruction.test(extracted)) {
+          question = extracted;
+          question_source = candidate.source + '-embedded-question';
+          addContext(candidate.raw.slice(0, start));
+          addContext(candidate.raw.slice(mark + 1));
+          break;
+        }
+      }
+      addContext(candidate.text);
+      continue;
+    }
+    question = candidate.text;
+    question_source = candidate.source;
+    break;
+  }
+  return {question, question_source, section_context: context.filter(text => text !== question).join(' ').slice(0, 1200)};
+}"""
+
 _RADIO_QUESTION_SCRIPT = """(e, data) => {
   const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
   const optionTexts = new Set(data.options.map(value => clean(typeof value === 'string' ? value : value.label).toLocaleLowerCase()));
   const radioIds = new Set(data.ids.filter(Boolean));
   const modal = e.closest('dialog,[role="dialog"]');
-  const group = e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-section__grouping') || e.parentElement;
+  const group = e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element]') || e.parentElement;
   const boundary = group?.parentElement || e.parentElement?.parentElement?.parentElement || modal;
   const isOptionLabel = node => node.tagName === 'LABEL' && (
     node.querySelector('input[type="radio"],[role="radio"]') || radioIds.has(node.htmlFor)
@@ -61,32 +234,77 @@ _RADIO_QUESTION_SCRIPT = """(e, data) => {
     const text = clean(value);
     return text && !optionTexts.has(text.toLocaleLowerCase()) ? text : '';
   };
+  const context = [];
+  const addContext = value => {
+    const text = clean(value);
+    if (text && !context.includes(text)) context.push(text);
+  };
+  const instructionLead = text => /^(it is important|please read|please answer (these|the following)|a positive answer|all information|the following questions|instructions?\\b)/i.test(text);
+  const extractQuestion = value => {
+    const raw = String(value || '').replace(/\\r\\n?/g, '\\n').trim();
+    const text = clean(raw);
+    if (!text) return '';
+    if (!instructionLead(text)) return text;
+    const mark = raw.lastIndexOf('?');
+    if (mark < 0) { addContext(text); return ''; }
+    const start = Math.max(raw.lastIndexOf('\\n', mark), raw.lastIndexOf('. ', mark) + 1,
+      raw.lastIndexOf('! ', mark) + 1, raw.lastIndexOf('? ', mark) + 1);
+    const question = clean(raw.slice(start, mark + 1));
+    if (!question || instructionLead(question)) { addContext(text); return ''; }
+    addContext(raw.slice(0, start));
+    addContext(raw.slice(mark + 1));
+    return question;
+  };
+  const promptText = value => {
+    return extractQuestion(usable(value));
+  };
+  const sectionGroup = e.closest('.jobs-easy-apply-form-section__grouping,[class*="form-section__grouping"]');
+  if (sectionGroup) {
+    for (const candidate of sectionGroup.querySelectorAll('.jobs-easy-apply-form-section__grouping-label,[class*="grouping-label"]')) {
+      addContext(candidate.innerText || candidate.textContent);
+    }
+  }
+  for (const selector of ['.fb-dash-form-element__description','.fb-dash-form-element__help-text','[data-test-form-element-description]']) {
+    for (const candidate of group.querySelectorAll(selector)) addContext(candidate.innerText || candidate.textContent);
+  }
+  let question = '';
+  let question_source = 'none';
   for (let node = e; node && node !== modal; node = node.parentElement) {
     const refs = (node.getAttribute('aria-labelledby') || '').split(/\\s+/);
     for (const id of refs) {
       const label = document.getElementById(id);
-      const text = label ? usable(label.innerText || label.textContent) : '';
-      if (text) return text;
+      const text = label ? promptText(label.innerText || label.textContent) : '';
+      if (text) { question = text; question_source = 'aria-labelledby'; break; }
     }
-    const aria = usable(node.getAttribute('aria-label'));
-    if (aria) return aria;
-    const candidates = node.querySelectorAll(
-      'legend,[data-test-form-element-label],.fb-dash-form-element__label,' +
-      '.jobs-easy-apply-form-section__grouping-label,.jobs-easy-apply-form-element__label,' +
-      '[class*="form-element__label"],[class*="grouping-label"],label'
-    );
-    for (const candidate of candidates) {
-      if (isOptionLabel(candidate)) continue;
-      const text = usable(candidate.innerText || candidate.textContent);
-      if (text) return text;
+    if (question) break;
+    const aria = promptText(node.getAttribute('aria-label'));
+    if (aria) { question = aria; question_source = 'aria-label'; break; }
+    const selectors = [
+      'legend', '[data-test-form-element-label]', '.fb-dash-form-element__label',
+      '.jobs-easy-apply-form-element__label', '[class*="form-element__label"]', 'label'
+    ];
+    for (const selector of selectors) {
+      if (node !== group) continue;
+      for (const candidate of node.querySelectorAll(selector)) {
+        if (isOptionLabel(candidate) || candidate.matches('[class*="grouping-label"]')) continue;
+        const text = promptText(candidate.innerText || candidate.textContent);
+        if (text) { question = text; question_source = candidate.tagName === 'LEGEND' ? 'fieldset-legend' : 'field-wrapper-label'; break; }
+      }
+      if (question) break;
     }
+    if (question) break;
     if (node === boundary) break;
   }
-  return '';
+  for (const id of (e.getAttribute('aria-describedby') || '').split(/\\s+/)) {
+    const node = document.getElementById(id);
+    if (node) addContext(node.innerText || node.textContent);
+  }
+  return {question, question_source, section_context: context.filter(text => text !== question).join(' ').slice(0, 1200)};
 }"""
 
 
-def field_record(question, field_type='text', options=(), required=False, constraints=None):
+def field_record(question, field_type='text', options=(), required=False, constraints=None,
+                 section_context='', question_source=''):
     kind = field_type if isinstance(field_type, str) and field_type in TYPES else 'unknown'
     question = clean_text(question)
     constraints = sanitize_json(constraints or {})
@@ -114,14 +332,18 @@ def field_record(question, field_type='text', options=(), required=False, constr
         if value is not None:
             item['value'] = clean_text(value, 1000)
         normalized.append(item)
-    identity_data = {'type': kind, 'question': question, 'required': bool(required),
+    section_context = clean_text(section_context, 1200)
+    identity_data = {'type': kind, 'question': question, 'section_context': section_context,
+                     'required': bool(required),
                      'options': normalized, 'constraints': constraints or {}}
     identity = hashlib.sha256(json.dumps(identity_data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     record = {
-        'schema_version': 3,
+        'schema_version': 4,
         'field_id': identity,
         'type': kind,
         'question': question,
+        'question_source': clean_text(question_source, 40) or 'unknown',
+        'section_context': section_context,
         'required': bool(required),
         'options': normalized,
         'constraints': constraints or {},
@@ -157,30 +379,48 @@ def adapt_field(field):
         options.append(item)
     multiple = constraints.get('multiple') is True or str(constraints.get('multiple', '')).lower() in ('true', '1', 'multiple')
     adapted.update({
-        'schema_version': 3,
-        'adapter_version': 1,
+        'schema_version': 4,
+        'adapter_version': 2,
         'type': kind if kind in TYPES else 'unknown',
         'question': clean_text(adapted.get('question') or ''),
+        'question_source': clean_text(adapted.get('question_source') or 'unknown', 40),
+        'section_context': clean_text(adapted.get('section_context') or '', 1200),
         'required': adapted.get('required') is True or str(adapted.get('required', '')).lower() in ('true', '1'),
         'options': options,
         'constraints': constraints,
         'answer_format': constraints.get('expected_format') or
                          ('option_ids[]' if multiple else ('option_id' if options else 'scalar')),
     })
-    identity_data = {key: adapted[key] for key in ('type', 'question', 'required', 'options', 'constraints')}
+    identity_data = {key: adapted[key] for key in
+                     ('type', 'question', 'section_context', 'required', 'options', 'constraints')}
     adapted['field_id'] = hashlib.sha256(
         json.dumps(identity_data, sort_keys=True, ensure_ascii=False, allow_nan=False).encode('utf-8')
     ).hexdigest()[:16]
     return adapted
 
 
-def describe(control, question):
+def control_prompt(control):
+    """Extract a control question and nearby section guidance separately."""
+    result = control.evaluate(_CONTROL_PROMPT_SCRIPT)
+    if not isinstance(result, dict):
+        return {'question': '', 'question_source': 'none', 'section_context': ''}
+    return {
+        'question': clean_text(result.get('question') or '', 2000),
+        'question_source': clean_text(result.get('question_source') or 'none', 40),
+        'section_context': clean_text(result.get('section_context') or '', 1200),
+    }
+
+
+def describe(control, question, section_context=None, question_source=None):
     metadata = control.evaluate("""e => ({
       type: e.getAttribute('role') === 'combobox' || ['list','both'].includes(e.getAttribute('aria-autocomplete')) ? 'combobox' :
         e.tagName === 'SELECT' ? 'select' : e.tagName === 'TEXTAREA' ? 'textarea' :
         (e.isContentEditable || e.getAttribute('role') === 'textbox') ? 'text' :
         e.type || e.getAttribute('role') || 'unknown',
-      required: !!e.required || e.getAttribute('aria-required') === 'true',
+      required: !!e.required || e.getAttribute('aria-required') === 'true' ||
+        [...(e.labels || [])].some(label => label.innerText.includes('*')) ||
+        !!e.closest('fieldset')?.querySelector('legend')?.innerText.includes('*') ||
+        [...(e.closest('.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element]')?.querySelectorAll('[data-test-form-element-label],.fb-dash-form-element__label,.jobs-easy-apply-form-element__label,[class*=\"form-element__label\"]') || [])].some(label => label.innerText.includes('*')),
       constraints: Object.fromEntries(['min','max','step','minlength','maxlength','pattern','accept','multiple',
         'inputmode','autocomplete','readonly','aria-autocomplete']
         .filter(name => e.hasAttribute(name)).map(name => [name,e.getAttribute(name) || true])),
@@ -207,8 +447,15 @@ def describe(control, question):
         constraints['expected_format'] = 'number'
     if metadata['type'] == 'select' and control.evaluate('e => e.multiple'):
         constraints['multiple'] = True
+    if section_context is None or question_source is None:
+        prompt = control_prompt(control)
+        if section_context is None:
+            section_context = prompt.get('section_context', '')
+        if question_source is None:
+            question_source = prompt.get('question_source', 'unknown')
     return field_record(question, metadata['type'], options, required=metadata['required'],
-                        constraints=constraints)
+                        constraints=constraints, section_context=section_context,
+                        question_source=question_source)
 
 
 def validate_value(field, value):
@@ -320,14 +567,16 @@ def radio_record(controls):
         options.append({'id': control.get_attribute('id') or f'o{len(options)}',
                         'label': text, 'value': control.get_attribute('value') or ''})
     radio_ids = [control.get_attribute('id') or '' for control in controls]
-    question = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': radio_ids})
+    prompt = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': radio_ids})
     is_required = any(control.evaluate("""e => e.required || e.getAttribute('aria-required') === 'true' ||
       [...(e.labels || [])].some(label => label.innerText.includes('*'))""") for control in controls)
     is_required = is_required or controls[0].evaluate("""e => {
       const g=e.closest('fieldset,[role="radiogroup"],[role="group"],.fb-dash-form-element,.jobs-easy-apply-form-section__grouping');
       return !!g && (g.required === true || g.getAttribute('aria-required') === 'true' || !!g.querySelector('legend')?.innerText.includes('*'));
     }""")
-    return field_record(question or 'Unanswered radio question', 'radio', options, required=is_required)
+    return field_record(prompt.get('question') or 'Unanswered radio question', 'radio', options,
+                        required=is_required, section_context=prompt.get('section_context', ''),
+                        question_source=prompt.get('question_source', 'unknown'))
 
 
 def checkbox_group_record(controls):
@@ -341,15 +590,17 @@ def checkbox_group_record(controls):
         options.append({'id': control.get_attribute('id') or f'o{len(options)}',
                         'label': text, 'value': control.get_attribute('value') or ''})
     ids = [control.get_attribute('id') or '' for control in controls]
-    question = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': ids})
+    prompt = controls[0].evaluate(_RADIO_QUESTION_SCRIPT, {'options': options, 'ids': ids})
     is_required = any(control.evaluate("e => e.required || e.getAttribute('aria-required') === 'true'")
                       for control in controls)
     is_required = is_required or controls[0].evaluate("""e => {
       const g=e.closest('fieldset,[role="group"]');
       return !!g && (g.getAttribute('aria-required') === 'true' || !!g.querySelector('legend')?.innerText.includes('*'));
     }""")
-    return field_record(question or 'Unanswered checkbox group', 'checkbox', options,
-                        required=is_required, constraints={'multiple': True})
+    return field_record(prompt.get('question') or 'Unanswered checkbox group', 'checkbox', options,
+                        required=is_required, constraints={'multiple': True},
+                        section_context=prompt.get('section_context', ''),
+                        question_source=prompt.get('question_source', 'unknown'))
 
 
 def custom_radio_record(control):
@@ -367,8 +618,10 @@ def custom_radio_record(control):
         groupId: group?.id || ''
       };
     }""")
-    question = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
-    field = field_record(question or 'Unanswered radio question', 'radio', data['options'], required=data['required'])
+    prompt = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
+    field = field_record(prompt.get('question') or 'Unanswered radio question', 'radio', data['options'],
+                         required=data['required'], section_context=prompt.get('section_context', ''),
+                         question_source=prompt.get('question_source', 'unknown'))
     field['selected_index'] = data['selected']
     field['group_id'] = data['groupId']
     return field
@@ -382,9 +635,11 @@ def custom_checkbox_group_record(control):
       const options=boxes.map((box,i)=>({id:box.id || `o${i}`, label:(box.getAttribute('aria-label') || box.innerText || '').trim(), value:box.getAttribute('data-value') || ''}));
       return {options, ids:boxes.map(box=>box.id || ''), required:group?.getAttribute('aria-required') === 'true' || boxes.some(box=>box.getAttribute('aria-required') === 'true'), selected:boxes.map((box,i)=>(box.getAttribute('aria-checked') === 'true' || box.getAttribute('aria-selected') === 'true') ? i : -1).filter(i=>i>=0)};
     }""")
-    question = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
-    field = field_record(question or 'Unanswered checkbox group', 'checkbox', data['options'],
-                         required=data['required'], constraints={'multiple': True})
+    prompt = control.evaluate(_RADIO_QUESTION_SCRIPT, {'options': data['options'], 'ids': data['ids']})
+    field = field_record(prompt.get('question') or 'Unanswered checkbox group', 'checkbox', data['options'],
+                         required=data['required'], constraints={'multiple': True},
+                         section_context=prompt.get('section_context', ''),
+                         question_source=prompt.get('question_source', 'unknown'))
     field['selected_indices'] = data['selected']
     return field
 

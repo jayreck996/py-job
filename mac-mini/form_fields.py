@@ -1,6 +1,7 @@
 """Fill application controls from configured facts and report unresolved fields."""
 from input_contract import (describe, radio_record, checkbox_group_record, custom_radio_record,
-                            custom_checkbox_group_record, check_radio, field_record, validate_value)
+                            custom_checkbox_group_record, check_radio, field_record, validate_value,
+                            control_prompt)
 
 import re
 import json
@@ -10,6 +11,7 @@ from ollama_answers import select_answer, select_choice, select_option_ids, UNAN
 FORM_DIAGNOSTICS = []
 ANSWER_SOURCES = {}
 FIELD_OPTIONS = {}
+SKIPPED_OPTIONAL_FIELDS = set()
 
 
 def _record_field(field, page_num, has_value, selected_option=None, valid=True, field_issue=False,
@@ -37,6 +39,7 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
         'field_id': field_id,
         'page': max(1, int(page_num)),
         'question': question,
+        'question_source': str(field.get('question_source') or 'unknown')[:40],
         'field_type': str(field.get('type', 'unknown'))[:32],
         'answer_format': str(field.get('answer_format') or
                              (field.get('constraints') or {}).get('expected_format') or '')[:32],
@@ -47,7 +50,9 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
         'has_value': bool(has_value),
         'source': source,
         'preset_key': decision.get('preset_key', '') if decision else '',
-        'selector_reason': decision.get('reason', '') if decision else '',
+        'selector_reason': (decision.get('reason', '') if decision else
+                            ('Skipped optional field before Ollama'
+                             if question in SKIPPED_OPTIONAL_FIELDS else '')),
         'elapsed_ms': decision.get('elapsed_ms', 0) if decision else 0,
         'outcome': outcome,
         'field_issue': bool(field_issue),
@@ -57,13 +62,27 @@ def _record_field(field, page_num, has_value, selected_option=None, valid=True, 
         if previous.get('field_id') == field_id and previous.get('page') == entry['page']:
             FORM_DIAGNOSTICS[index] = entry
             return
-    if len(FORM_DIAGNOSTICS) < 40:
-        FORM_DIAGNOSTICS.append(entry)
+    FORM_DIAGNOSTICS.append(entry)
 
 
 def _field_has_issue(question, issues):
     question = str(question).strip().casefold()
     return bool(question) and any(question in str(message).casefold() for message in issues)
+
+
+def _record_unanswerable_issues(issues, page_num):
+    """Expose selector failures even when extraction could not map them to a control."""
+    for question, reason in UNANSWERABLE.items():
+        if not any(str(question).casefold() in str(issue).casefold() for issue in issues):
+            continue
+        if any(item.get('question') == str(question)[:240] for item in FORM_DIAGNOSTICS):
+            continue
+        decision = next((item for item in reversed(DECISIONS)
+                         if item.get('question') == question), {})
+        field = field_record(question, decision.get('field_type', 'unknown'),
+                             required=True, question_source='unanswerable')
+        ANSWER_SOURCES[question] = 'ollama'
+        _record_field(field, page_num, False, None, False, True, reason)
 
 
 def _capture_fields(modal, page_num, issues=()):
@@ -79,7 +98,9 @@ def _capture_fields(modal, page_num, issues=()):
             if control.is_disabled():
                 continue
             kind = (control.get_attribute('type') or '').lower()
-            if not control.is_visible() and kind != 'radio':
+            is_select = control.evaluate("e => e.tagName === 'SELECT'")
+            hidden_required_select = is_select and not control.is_visible() and required(control)
+            if not control.is_visible() and kind != 'radio' and not hidden_required_select:
                 continue
             if kind in ('hidden', 'submit', 'button', 'image'):
                 continue
@@ -182,8 +203,10 @@ def _capture_fields(modal, page_num, issues=()):
                                   not issue, issue)
                     continue
                 field.pop('selected_indices', None)
-            question = label(control)
-            field = field_record(question, role, required=required(control))
+            prompt = control_prompt(control)
+            question = prompt['question'] or 'Unanswered field question'
+            field = field_record(question, role, required=required(control),
+                                 section_context=prompt['section_context'])
             selected = control.get_attribute('aria-valuetext') or control.get_attribute('data-value')
             has_value = bool(selected or control.get_attribute('aria-checked') == 'true' or control.get_attribute('data-pyjob-filled') == 'true')
             issue = _field_has_issue(question, issues)
@@ -221,18 +244,14 @@ def matching_option(answer, options):
 
 
 def label(control):
-    return control.evaluate("""e => {
-      const refs = (e.getAttribute('aria-labelledby') || '').split(/\\s+/)
-        .map(id => document.getElementById(id)?.textContent || '').join(' ');
-      return ([...(e.labels || [])].map(l => { const copy=l.cloneNode(true); copy.querySelectorAll('select,input,textarea').forEach(n=>n.remove()); return copy.textContent.trim(); }).join(' ') ||
-        e.getAttribute('aria-label') || refs || e.getAttribute('placeholder') || e.getAttribute('title') || e.getAttribute('autocomplete') ||
-        e.name || e.type || 'Unlabelled field').trim();
-    }""")
+    return control_prompt(control)['question'] or 'Unanswered field question'
 
 
 def required(control):
     return control.evaluate("""e => e.required || e.getAttribute('aria-required') === 'true' ||
-      [...(e.labels || [])].some(l => l.innerText.includes('*'))""")
+      [...(e.labels || [])].some(l => l.innerText.includes('*')) ||
+      !!e.closest('fieldset')?.querySelector('legend')?.innerText.includes('*') ||
+      [...(e.closest('.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element]')?.querySelectorAll('[data-test-form-element-label],.fb-dash-form-element__label,.jobs-easy-apply-form-element__label,[class*=\"form-element__label\"]') || [])].some(l => l.innerText.includes('*'))""")
 
 
 def set_special_value(control, value, kind):
@@ -251,6 +270,14 @@ def set_special_value(control, value, kind):
 def control_value(control):
     """Read native inputs and ARIA/contenteditable text controls consistently."""
     return control.evaluate("e => ('value' in e ? e.value : (e.innerText || e.textContent || '')).trim()")
+
+
+def _skip_optional(question):
+    """Record a blank optional field skipped before any Ollama request."""
+    key = str(question or '').strip()[:240]
+    if key:
+        SKIPPED_OPTIONAL_FIELDS.add(key)
+        ANSWER_SOURCES[key] = 'none'
 
 
 def configured_value(question, kind, profile, phone, lookup, autocomplete=False):
@@ -295,7 +322,7 @@ def _dedupe_option_controls(controls):
     return records, handles
 
 
-def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
+def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, page_num=1):
     issues = []
     # Existing uploaded CV selections remain untouched.
     resume = modal.query_selector("[componentkey='easyApplyUploadedResumeRef']")
@@ -316,7 +343,9 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
     seen_checkbox_groups = set()
     for control in modal.query_selector_all('input, textarea, select, [contenteditable="true"], [role="textbox"]'):
         kind = (control.get_attribute('type') or '').lower()
-        if kind in ('hidden', 'file', 'radio', 'submit', 'button', 'reset', 'image', 'password') or not control.is_visible() or control.is_disabled():
+        is_select = control.evaluate("e => e.tagName === 'SELECT'")
+        hidden_required_select = is_select and not control.is_visible() and required(control)
+        if kind in ('hidden', 'file', 'radio', 'submit', 'button', 'reset', 'image', 'password') or (not control.is_visible() and not hidden_required_select) or control.is_disabled():
             if kind == 'password' and required(control):
                 issues.append(f'{label(control)}: password fields require dedicated secure handling')
             continue
@@ -327,7 +356,14 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             multiple = control.evaluate('e => e.multiple')
             current_values = control.evaluate("e => [...e.selectedOptions].filter(o => o.value !== '').map(o => o.value)")
             if current_values:
+                selected = control.evaluate("e => [...e.selectedOptions].filter(o => o.value !== '').map(o => (o.label || o.innerText || '').trim()).join(', ')")
+                _record_field(field, page_num, True, selected, True, False)
                 continue
+            if not required(control):
+                _skip_optional(question)
+                _record_field(field, page_num, False, None, True, False)
+                continue
+            SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
             choices = [item['label'] for item in options]
             selected_ids = select_option_ids(question, options, profile, 'select', field, multiple=multiple) or []
             if selected_ids:
@@ -335,12 +371,29 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             option_by_id = {item['id']: item for item in options}
             values = [option_by_id[option_id].get('value', '') for option_id in selected_ids if option_id in option_by_id]
             if values:
-                if multiple:
-                    control.select_option(values=values)
-                else:
-                    control.select_option(value=values[0])
+                try:
+                    if multiple:
+                        control.select_option(values=values)
+                    else:
+                        control.select_option(value=values[0])
+                    control.dispatch_event('input')
+                    control.dispatch_event('change')
+                    if hidden_required_select:
+                        control.evaluate("""e => {
+                          const group = e.closest('fieldset,.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element]');
+                          const combos = [...(group?.querySelectorAll('[role=combobox]') || [])]
+                            .filter(item => item.getClientRects().length && getComputedStyle(item).visibility !== 'hidden');
+                          if (combos.length === 1) combos[0].setAttribute('data-pyjob-filled','true');
+                        }""")
+                except Exception as error:
+                    issues.append(f'{question}: could not set required dropdown ({str(error)[:120]})')
             elif required(control):
                 issues.append(f'{question}: choose from ' + ', '.join(choices))
+            selected = control.evaluate("e => [...e.selectedOptions].filter(o => o.value !== '').map(o => (o.label || o.innerText || '').trim()).join(', ')")
+            validation_message = control.evaluate('e => e.willValidate && !e.validity.valid ? e.validationMessage : ""')
+            _record_field(field, page_num, bool(selected), selected or None,
+                          bool(selected) or not required(control),
+                          not bool(selected) and required(control), validation_message)
             continue
         if kind == 'checkbox':
             group_handle = control.evaluate_handle("e => e.closest('fieldset,[role=group]')")
@@ -355,6 +408,10 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                 if any(item.is_checked() for item in group_controls):
                     continue
                 question = field['question']
+                if not field.get('required'):
+                    _skip_optional(question)
+                    continue
+                SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                 options = field['options']
                 selected_ids = select_option_ids(question, options, profile, 'checkbox', field, multiple=True) or []
                 if selected_ids:
@@ -366,6 +423,10 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
                 if not selected_ids and field['required']:
                     issues.append(f'{question}: choose one or more options')
                 continue
+            if not required(control):
+                _skip_optional(question)
+                continue
+            SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
             answer = lookup(question, profile)
             truth = words(answer) if answer is not None else set()
             should_check = truth in ({'yes'}, {'true'}, {'agree'}, {'checked'}, {'accept'})
@@ -381,6 +442,10 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             continue
 
         is_autocomplete = control.get_attribute('role') == 'combobox' or control.get_attribute('aria-autocomplete') in ('list', 'both')
+        if not required(control):
+            _skip_optional(question)
+            continue
+        SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
         answer = configured_value(question, kind, profile, phone, lookup, autocomplete=is_autocomplete)
         if is_autocomplete:
             answer = _preferred_autocomplete_value(question, profile, answer)
@@ -442,6 +507,10 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
             continue
         field = radio_record(group)
         question = field['question']
+        if not field.get('required'):
+            _skip_optional(question)
+            continue
+        SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
         options = [option['label'] for option in field['options']]
         selected_ids = select_option_ids(question, field['options'], profile, 'radio', field) or []
         index = next((i for i, option in enumerate(field['options']) if option['id'] in selected_ids), None)
@@ -455,7 +524,9 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None):
 
     # Native validation catches email/number formats, min/max, and required tel fields.
     for control in modal.query_selector_all('input,textarea,select,[contenteditable="true"],[role="textbox"]'):
-        if not control.is_visible() or control.is_disabled():
+        is_select = control.evaluate("e => e.tagName === 'SELECT'")
+        hidden_required_select = is_select and not control.is_visible() and required(control)
+        if (not control.is_visible() and not hidden_required_select) or control.is_disabled():
             continue
         error = control.evaluate("e => e.willValidate && !e.validity.valid ? e.validationMessage : ''")
         if error:
@@ -472,12 +543,16 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
         FORM_DIAGNOSTICS.clear()
         ANSWER_SOURCES.clear()
         FIELD_OPTIONS.clear()
+        SKIPPED_OPTIONAL_FIELDS.clear()
         UNANSWERABLE.clear()
         DECISIONS.clear()
     field_context = {}
     def lookup(question, answers):
+        # Mark the handoff before calling Ollama. A missing/invalid model answer
+        # is still an Ollama attempt, and must not be logged as an unattempted
+        # field when the decision trace reaches its safety cap.
+        ANSWER_SOURCES[question] = 'ollama'
         answer = select_answer(question, answers, field_context.get(question))
-        ANSWER_SOURCES[question] = 'ollama' if answer is not None or any(item.get('question') == question for item in DECISIONS) else 'none'
         return answer
 
     issues = []
@@ -491,7 +566,7 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                 else:
                     question = label(control)
                     field_context[question] = describe(control, question)
-        issues = _fill_fields_once(modal, page, profile, phone, lookup, resume_path)
+        issues = _fill_fields_once(modal, page, profile, phone, lookup, resume_path, page_num)
         seen_custom_radios = set()
         for control in modal.query_selector_all('[role="combobox"]:not(input):not(select),[role="radio"]:not(input),[role="checkbox"]:not(input)'):
             if not control.is_visible() or control.get_attribute('aria-disabled') == 'true':
@@ -501,6 +576,10 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                 if control.get_attribute('data-pyjob-filled') == 'true':
                     continue
                 question = label(control)
+                if not required(control):
+                    _skip_optional(question)
+                    continue
+                SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                 control.click()
                 page.wait_for_timeout(300)
                 list_id = control.get_attribute('aria-controls') or control.get_attribute('aria-owns')
@@ -540,6 +619,10 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                 if any(item.get_attribute('aria-checked') == 'true' or item.get_attribute('aria-selected') == 'true' for item in radio_controls):
                     continue
                 option_records = field['options']
+                if not field.get('required'):
+                    _skip_optional(question)
+                    continue
+                SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                 option_labels = [item['label'] for item in option_records]
                 selected_ids = select_option_ids(question, option_records, profile, 'radio', field) or []
                 index = next((i for i, option in enumerate(option_records) if option['id'] in selected_ids), None)
@@ -561,6 +644,10 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                     boxes = element.query_selector_all('[role="checkbox"]') if element else [control]
                     if field.get('selected_indices'):
                         continue
+                    if not field.get('required'):
+                        _skip_optional(question)
+                        continue
+                    SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                     option_labels = [item['label'] for item in field['options']]
                     selected_ids = select_option_ids(question, field['options'], profile, 'checkbox', field, multiple=True) or []
                     for index, option in enumerate(field['options']):
@@ -572,6 +659,10 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                         issues.append(f'{question}: choose one or more options')
                 else:
                     question = label(control)
+                    if not required(control):
+                        _skip_optional(question)
+                        continue
+                    SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                     answer = lookup(question, profile)
                     truth = words(answer) if answer is not None else set()
                     checked = control.get_attribute('aria-checked') == 'true'
@@ -592,6 +683,9 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                            for question, reason in UNANSWERABLE.items()
                            if any(question in issue for issue in issues)]
                 issues = reasons + issues
+                _record_unanswerable_issues(issues, page_num)
             return list(dict.fromkeys(issues))
     _capture_fields(modal, page_num, issues)
-    return list(dict.fromkeys(issues + ['Form kept changing; review newly revealed fields']))
+    issues = issues + ['Form kept changing; review newly revealed fields']
+    _record_unanswerable_issues(issues, page_num)
+    return list(dict.fromkeys(issues))
