@@ -33,7 +33,6 @@ from form_fields import fill_fields, FORM_DIAGNOSTICS, _capture_fields
 
 HERE = Path(__file__).resolve().parent
 STORAGE_STATE = HERE / "linkedin_storage_state.json"
-PROFILE_FILE  = HERE / "profile.yml"
 
 NAV_TIMEOUT_MS  = 30_000
 STEP_PAUSE_S    = 1.5
@@ -42,30 +41,29 @@ STEP_PAUSE_S    = 1.5
 def result(status: str, notes: str = "") -> None:
     payload = {"status": status, "notes": notes}
     if FORM_DIAGNOSTICS:
-        payload["diagnostics"] = FORM_DIAGNOSTICS[:40]
+        payload["diagnostics"] = FORM_DIAGNOSTICS
     print(json.dumps(payload))
     sys.exit(0)
 
 
 def load_profile() -> dict:
+    """Return the JSON profile supplied by the pipeline.
+
+    JSON is the single source of truth (jayreck996/JSON → PY-JOB/LINKEDIN/JSON.json),
+    sent in the apply request and exposed here as PYJOB_PROFILE_JSON. There is no
+    local profile.yml fallback: a stale local file silently masking the real profile
+    was a source of confusion, so a missing or invalid profile fails loudly instead.
+    """
     supplied = os.environ.get("PYJOB_PROFILE_JSON")
-    if supplied:
-        try:
-            profile = json.loads(supplied)
-            if isinstance(profile, dict):
-                return profile
-            print("WARNING: supplied profile JSON is not an object", file=sys.stderr)
-        except json.JSONDecodeError as e:
-            print(f"WARNING: supplied profile JSON is invalid: {e}", file=sys.stderr)
-    if not PROFILE_FILE.exists():
-        return {}
+    if not supplied:
+        result("failed", "no profile supplied — PYJOB_PROFILE_JSON is required (JSON.json is the source of truth)")
     try:
-        import yaml
-        with open(PROFILE_FILE, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
-    except Exception as e:
-        print(f"WARNING: could not load profile.yml: {e}", file=sys.stderr)
-        return {}
+        profile = json.loads(supplied)
+    except json.JSONDecodeError as e:
+        result("failed", f"supplied profile JSON is invalid: {e}")
+    if not isinstance(profile, dict):
+        result("failed", "supplied profile JSON is not an object")
+    return profile
 
 
 _STOP_WORDS = {
