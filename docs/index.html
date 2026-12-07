@@ -15,6 +15,7 @@
       --c-muted:     #8b949e;
       --c-accent:    #58a6ff;
       --c-green:     #3fb950;
+      --c-green-28:  rgba(63, 185, 80, 0.28);
       --c-yellow:    #d29922;
       --c-red:       #f85149;
       --c-btn-green: #238636;
@@ -35,6 +36,7 @@
       --c-muted:     #636e7b;
       --c-accent:    #0969da;
       --c-green:     #1a7f37;
+      --c-green-28:  rgba(26, 127, 55, 0.28);
       --c-yellow:    #9a6700;
       --c-red:       #cf222e;
       --c-btn-green: #1a7f37;
@@ -81,7 +83,7 @@
     .dashboard-tab-icon.is-running { width: auto; min-width: 42px; color: var(--c-green); }
     .dashboard-tab-running { display: inline-flex; align-items: center; gap: 6px; color: var(--c-green); font-size: 11px; font-weight: 700; }
     .dashboard-tab-running[hidden] { display: none; }
-    .pull-log-tab-spinner { width: 12px; height: 12px; flex: none; border: 2px solid color-mix(in srgb, var(--c-green) 28%, transparent); border-top-color: var(--c-green); border-radius: 50%; animation: pull-log-spin .8s linear infinite; }
+    .pull-log-tab-spinner { width: 12px; height: 12px; flex: none; border: 2px solid var(--c-green-28); border-top-color: var(--c-green); border-radius: 50%; animation: pull-log-spin .8s linear infinite; }
     @keyframes pull-log-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .pull-log-tab-spinner { animation: none; } }
     @media (max-width: 700px) {
@@ -847,7 +849,7 @@
           const diagnosticMarkup = record.event === 'answer-debug'
             ? `<details class="pull-log-diagnostic-panel" open><summary>Field diagnostics · ${diagnosticItems.length}${record.diagnostic_status === 'no-fields' ? ' · no field data returned' : ''}</summary>
               ${diagnosticItems.length ? `<div class="pull-log-diagnostic-list">${diagnosticItems.map(item => `<div class="pull-log-diagnostic-field">
-                <div class="pull-log-diagnostic-meta"><span class="pull-log-diagnostic-tag">${escapeHtml(item.field_type || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.outcome || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.source || 'unknown')}</span><span class="pull-log-diagnostic-tag">page ${escapeHtml(String(item.page || '?'))}</span>${item.required ? '<span class="pull-log-diagnostic-tag">required</span>' : ''}${item.field_issue ? '<span class="pull-log-diagnostic-tag">validation/match issue</span>' : ''}</div>
+                <div class="pull-log-diagnostic-meta"><span class="pull-log-diagnostic-tag">${escapeHtml(item.field_type || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.outcome || 'unknown')}</span><span class="pull-log-diagnostic-tag">${escapeHtml(item.source || 'unknown')}</span><span class="pull-log-diagnostic-tag">label: ${escapeHtml(item.question_source || 'unknown')}</span><span class="pull-log-diagnostic-tag">page ${escapeHtml(String(item.page || '?'))}</span>${item.required ? '<span class="pull-log-diagnostic-tag">required</span>' : ''}${item.field_issue ? '<span class="pull-log-diagnostic-tag">validation/match issue</span>' : ''}</div>
                 <div class="pull-log-diagnostic-question">${escapeHtml(item.question || 'Unlabelled field')}</div>
                 ${item.selected_option ? `<div class="pull-log-diagnostic-detail">Selected option: ${escapeHtml(item.selected_option)}</div>` : ''}
                 ${item.validation_message ? `<div class="pull-log-diagnostic-detail">Validation: ${escapeHtml(item.validation_message)}</div>` : ''}
