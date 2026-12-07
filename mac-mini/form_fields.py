@@ -508,8 +508,12 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, pag
         field = radio_record(group)
         question = field['question']
         if not field.get('required'):
-            _skip_optional(question)
-            continue
+            # Declaration/consent radios (Yes/No only) may block LinkedIn's JS
+            # validation even when not DOM-required — still attempt Ollama for these.
+            opt_labels = {item['label'].casefold() for item in field.get('options', [])}
+            if not (opt_labels and opt_labels <= {'yes', 'no'}):
+                _skip_optional(question)
+                continue
         SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
         options = [option['label'] for option in field['options']]
         selected_ids = select_option_ids(question, field['options'], profile, 'radio', field) or []
@@ -620,8 +624,10 @@ def fill_fields(modal, page, profile, phone, _legacy_lookup=None, resume_path=No
                     continue
                 option_records = field['options']
                 if not field.get('required'):
-                    _skip_optional(question)
-                    continue
+                    opt_labels = {item['label'].casefold() for item in option_records}
+                    if not (opt_labels and opt_labels <= {'yes', 'no'}):
+                        _skip_optional(question)
+                        continue
                 SKIPPED_OPTIONAL_FIELDS.discard(question[:240])
                 option_labels = [item['label'] for item in option_records]
                 selected_ids = select_option_ids(question, option_records, profile, 'radio', field) or []
