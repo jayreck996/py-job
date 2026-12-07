@@ -413,7 +413,7 @@ def main():
             append_pull_record("answer-debug", workflow=PULL_WORKFLOW, job_id=job["job_id"],
                                job_title=job.get("title", ""), company=job.get("company", ""),
                                state=status, diagnostic_status="captured" if diagnostics else "no-fields",
-                               diagnostics=diagnostics[:40])
+                               notes=notes[:500], diagnostics=diagnostics)
         append_pull_record("job-result", workflow=PULL_WORKFLOW, job_id=job["job_id"], state=status,
                            job_title=job.get("title", ""), company=job.get("company", ""),
                            reason_code=_apply_reason_code(status, notes),
