@@ -37,6 +37,13 @@ _FILTER_STOP = {
     "be", "it", "us", "we", "please", "if", "any",
 }
 _FILTER_TOP_N = 25
+# Questions that phrase an expected unit in the label ("in months", "in NZD")
+# should use numeric presets even when the HTML input type is text, to prevent
+# Ollama from picking a text preset (e.g. "Immediately") over the numeric one.
+_NUMERIC_Q_RE = re.compile(
+    r'\bin\s+months\b|\bin\s+years\b|\bin\s+nzd\b|\bper\s+month\b|\bper\s+year\b',
+    re.IGNORECASE,
+)
 
 
 def _json_object_no_duplicates(pairs):
@@ -216,8 +223,9 @@ def _record_decision(question, field_type, options, result, started, field=None,
 def _select(question, serialized, choices, serialized_field=None):
     field = adapt_field(json.loads(serialized_field) if serialized_field else field_record(question, "select" if choices else "text", choices))
     profile = json.loads(serialized)
-    available_presets = numeric_preset_bank(profile) if field.get('answer_format') == 'number' else preset_bank(profile)
-    if field.get('answer_format') == 'number' and not available_presets:
+    _force_numeric = field.get('answer_format') == 'number' or bool(_NUMERIC_Q_RE.search(question))
+    available_presets = numeric_preset_bank(profile) if _force_numeric else preset_bank(profile)
+    if _force_numeric and not available_presets:
         return {"reason": "No relevant single-number preset candidates were available"}
     if len(available_presets) > _FILTER_TOP_N:
         _ctx_words = (
