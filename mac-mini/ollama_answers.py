@@ -41,7 +41,7 @@ _FILTER_TOP_N = 25
 # should use numeric presets even when the HTML input type is text, to prevent
 # Ollama from picking a text preset (e.g. "Immediately") over the numeric one.
 _NUMERIC_Q_RE = re.compile(
-    r'\bin\s+months\b|\bin\s+years\b|\bin\s+days\b'
+    r'\bin\s+months\b|\bin\s+years\b|\bin\s+days\b|\bin\s+lpa\b|\bin\s+lakhs?\b'
     r'|\bin\s+nzd\b|\bper\s+month\b|\bper\s+year\b'
     r'|\(\s*\d+\s*[-–]\s*\d+\s*\)',   # rating scales like (1–10), (1-5)
     re.IGNORECASE,
