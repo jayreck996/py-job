@@ -208,6 +208,20 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         if issues:
             return "needs-review", "Missing or invalid fields: " + "; ".join(issues)[:440]
 
+        # ── Consent checkboxes ────────────────────────────────────────────────
+        # LinkedIn sometimes adds a standalone privacy/consent checkbox that
+        # form_fields doesn't detect (no aria-label, no <label for=...>).
+        # Check any unchecked checkbox in the modal that isn't a job-alert switch.
+        _SKIP_CB = ("alert", "follow", "notification", "subscribe")
+        for _cb in modal.query_selector_all("input[type='checkbox']"):
+            if not _cb.is_checked():
+                _aria = (_cb.get_attribute("aria-label") or "").lower()
+                if not any(kw in _aria for kw in _SKIP_CB):
+                    try:
+                        _cb.check()
+                    except Exception:
+                        _cb.click()
+
         # ── Advance / submit ──────────────────────────────────────────────────
         # Search the full page for the submit button: on LinkedIn's review page
         # it lives in a fixed footer outside the modal's DOM subtree.
