@@ -165,7 +165,7 @@ _CONTROL_PROMPT_SCRIPT = """(e) => {
       const position = children.indexOf(branch);
       for (let i = position - 1; i >= 0 && i >= position - 3; i--) {
         const sibling = children[i];
-        if (sibling.querySelector(controlSelector).length) continue;
+        if (sibling.querySelector(controlSelector)) continue;
         const text = textOf(sibling);
         if (!text) continue;
         if (instruction.test(text) || isSectionLabel(sibling)) addContext(text);
