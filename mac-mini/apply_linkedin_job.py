@@ -228,13 +228,18 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
         # Check any unchecked checkbox in the modal that isn't a job-alert switch.
         _SKIP_CB = ("alert", "follow", "notification", "subscribe")
         for _cb in modal.query_selector_all("input[type='checkbox'], [role='checkbox']"):
+            if not _cb.is_visible():
+                continue
             if not _cb.is_checked():
                 _aria = (_cb.get_attribute("aria-label") or "").lower()
                 if not any(kw in _aria for kw in _SKIP_CB):
                     try:
                         _cb.check()
                     except Exception:
-                        _cb.click()
+                        try:
+                            _cb.click(timeout=5000)
+                        except Exception:
+                            pass
 
         # ── Advance / submit ──────────────────────────────────────────────────
         # Search the full page for the submit button: on LinkedIn's review page
