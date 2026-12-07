@@ -303,6 +303,16 @@ def _select(question, serialized, choices, serialized_field=None):
             preset_value = str(presets[key]["value"]).casefold()
             if len(selected_labels) == 1 and preset_value in ("yes", "no") and selected_labels[0].casefold() in ("yes", "no"):
                 if preset_value != selected_labels[0].casefold():
+                    # Preset is semantically authoritative; override Ollama's option pick
+                    correct = next(
+                        (item for item in option_by_id.values() if item['label'].casefold() == preset_value),
+                        None,
+                    )
+                    if correct:
+                        return {"selected_option": correct['label'],
+                                "selected_options": [correct['label']],
+                                "selected_option_ids": [correct['id']],
+                                "preset_key": key, "preset_source": presets[key]["source"]}
                     return {"reason": "Option contradicts the selected preset answer"}
             return {"selected_option": selected_labels[0] if selected_labels else None,
                     "selected_options": selected_labels, "selected_option_ids": selected_ids,
