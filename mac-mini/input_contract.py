@@ -440,11 +440,40 @@ def describe(control, question, section_context=None, question_source=None):
         'salary' in question_words and question_words & {'expectation', 'expectations', 'expected'}
         and not question_words & {'range', 'minimum', 'current', 'currency', 'comments', 'package'}
     )
+    # "How many years of experience with X?" is a count, but LinkedIn renders it as
+    # a plain text input. Treat it as numeric so only numeric presets apply and a
+    # verbose free-text blurb can never be selected and overflow the field. Exclude
+    # prompts that also ask for prose ("describe", "examples").
+    years_experience = bool(
+        re.search(r'\bhow many years\b|\byears of (?:[a-z-]+\s+){0,3}experience\b',
+                  question, re.IGNORECASE)
+        and not re.search(r'\b(?:describe|examples?|explain|comment|detail|elaborate|tell us)\b',
+                          question, re.IGNORECASE)
+    )
     if (metadata['type'] in {'number', 'range'} or salary_single_figure or
-            re.search(r'\b(?:numeric(?:al)?\s+(?:figure|value)|number\s+only)\b', question, re.IGNORECASE)):
+            re.search(r'\b(?:numeric(?:al)?\s+(?:figure|value)|number\s+only)\b', question, re.IGNORECASE) or
+            (years_experience and metadata['type'] in {'text', 'search', 'tel'})):
         constraints['expected_format'] = 'number'
     elif str(constraints.get('inputmode', '')).casefold() in ('numeric', 'decimal') and metadata['type'] == 'text':
         constraints['expected_format'] = 'number'
+    # LinkedIn often enforces a character cap through a visible "N of M characters"
+    # counter rather than an HTML maxlength attribute. Capture it so validate_value
+    # can reject answers that would overflow and silently block the form.
+    if 'maxlength' not in constraints:
+        soft_limit = control.evaluate(r"""e => {
+          const box = e.closest('.fb-dash-form-element,.jobs-easy-apply-form-element,[data-test-form-element]') || e.parentElement;
+          if (!box) return null;
+          const ids = (e.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+          const texts = ids.map(id => (document.getElementById(id) || {}).innerText || '');
+          texts.push(box.innerText || '');
+          for (const t of texts) {
+            const m = t.match(/(\d+)\s*(?:\/|of)\s*(\d+)\s*characters?/i);
+            if (m) return parseInt(m[2], 10);
+          }
+          return null;
+        }""")
+        if isinstance(soft_limit, (int, float)) and 0 < soft_limit <= 10000:
+            constraints['maxlength'] = int(soft_limit)
     if metadata['type'] == 'select' and control.evaluate('e => e.multiple'):
         constraints['multiple'] = True
     if section_context is None or question_source is None:
