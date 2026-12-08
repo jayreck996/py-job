@@ -259,16 +259,17 @@
     .btn-refresh { padding: 9px 11px; }
     .btn-theme   { padding: 5px 8px; }
     .btn-refresh:hover, .btn-theme:hover { border-color: var(--c-accent); color: var(--c-text); }
-    .btn-refresh.spinning svg, .btn-delete.spinning svg { animation: spin .7s linear infinite; }
+    .btn-refresh.spinning svg, .btn-delete.spinning svg, .btn-archive.spinning svg { animation: spin .7s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .btn-delete {
+    .btn-delete, .btn-archive {
       background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 20px;
       color: var(--c-muted); cursor: pointer; display: flex; align-items: center; gap: 7px;
       font-size: 14px; font-weight: 600; padding: 9px 16px;
       transition: border-color .15s, color .15s;
     }
     .btn-delete:hover, .btn-delete.confirm { border-color: var(--c-red); color: var(--c-red); }
-    .btn-delete:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-archive:hover, .btn-archive.confirm { border-color: var(--c-yellow); color: var(--c-yellow); }
+    .btn-delete:disabled, .btn-archive:disabled { opacity: .6; cursor: not-allowed; }
     .chk-col { width: 32px; text-align: center; }
     input[type=checkbox] { cursor: pointer; accent-color: var(--c-accent); width: 15px; height: 15px; }
 
@@ -392,6 +393,12 @@
   </div>
   <div class="stats" id="stats"></div>
   <div class="toolbar">
+    <button class="btn-archive" id="archive-btn" onclick="archiveSelected()" style="display:none" disabled>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+        <path d="M0 2a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1v7.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 1 12.5V5a1 1 0 0 1-1-1zm2 3v7.5A1.5 1.5 0 0 0 3.5 14h9a1.5 1.5 0 0 0 1.5-1.5V5zm13-3H1v2h14zM5 7.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5"/>
+      </svg>
+      <span id="archive-label">Archive</span>
+    </button>
     <button class="btn-delete" id="delete-btn" onclick="deleteSelected()" style="display:none" disabled>
       <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
         <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5m3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0z"/>
@@ -474,6 +481,7 @@
   const _expandedPullRawEvents = new Set();
   let selectedIds = new Set();
   let _deleteConfirmTimer = null;
+  let _archiveConfirmTimer = null;
   const _runConfirmTimers = {};
   let _scrapeLog = [], _writeLog = [], _scrapeShown = 5, _writeShown = 5;
   const LOG_PAGE = 5;
@@ -627,12 +635,17 @@
   }
 
   function _updateDeleteBtn() {
-    const btn = document.getElementById('delete-btn');
     const n = selectedIds.size;
-    btn.style.display = n > 0 ? '' : 'none';
-    btn.disabled = false;
-    if (_deleteConfirmTimer) { clearTimeout(_deleteConfirmTimer); _deleteConfirmTimer = null; btn.classList.remove('confirm'); }
+    const del = document.getElementById('delete-btn');
+    del.style.display = n > 0 ? '' : 'none';
+    del.disabled = false;
+    if (_deleteConfirmTimer) { clearTimeout(_deleteConfirmTimer); _deleteConfirmTimer = null; del.classList.remove('confirm'); }
     document.getElementById('delete-label').textContent = `Delete (${n})`;
+    const arc = document.getElementById('archive-btn');
+    arc.style.display = n > 0 ? '' : 'none';
+    arc.disabled = false;
+    if (_archiveConfirmTimer) { clearTimeout(_archiveConfirmTimer); _archiveConfirmTimer = null; arc.classList.remove('confirm'); }
+    document.getElementById('archive-label').textContent = `Archive (${n})`;
   }
 
   function deleteSelected() {
@@ -672,6 +685,49 @@
     if (state === 'error') {
       btn.classList.add('confirm');
       document.getElementById('delete-label').textContent = 'Sync failed';
+      setTimeout(() => { btn.style.display = 'none'; btn.classList.remove('confirm'); }, 3000);
+    } else {
+      btn.style.display = 'none';
+    }
+  }
+
+  function archiveSelected() {
+    const btn = document.getElementById('archive-btn');
+    if (!btn.classList.contains('confirm')) {
+      btn.classList.add('confirm');
+      document.getElementById('archive-label').textContent = `Confirm (${selectedIds.size})?`;
+      _archiveConfirmTimer = setTimeout(() => {
+        btn.classList.remove('confirm');
+        document.getElementById('archive-label').textContent = `Archive (${selectedIds.size})`;
+        _archiveConfirmTimer = null;
+      }, 4000);
+      return;
+    }
+    clearTimeout(_archiveConfirmTimer); _archiveConfirmTimer = null;
+
+    const toArchive = [...selectedIds];
+    const previous = jobs;
+    jobs = jobs.map(j => selectedIds.has(j.job_id) ? { ...j, status: 'archived' } : j);
+    selectedIds.clear();
+    renderStats(); renderTable(); _updateDeleteBtn();
+    btn.style.display = ''; btn.disabled = true; btn.classList.add('spinning');
+    document.getElementById('archive-label').textContent = 'Syncing…';
+    api('/api/jobs/archive', { method: 'POST', body: JSON.stringify({ job_ids: toArchive }) })
+      .then(() => _showArchiveDone('ok'))
+      .catch(error => {
+        console.error('Archive failed:', error);
+        jobs = previous;
+        renderStats(); renderTable();
+        _showArchiveDone('error');
+      });
+  }
+
+  function _showArchiveDone(state) {
+    const btn = document.getElementById('archive-btn');
+    btn.classList.remove('spinning'); btn.disabled = false;
+    if (state === 'error') {
+      btn.classList.add('confirm');
+      document.getElementById('archive-label').textContent = 'Sync failed';
       setTimeout(() => { btn.style.display = 'none'; btn.classList.remove('confirm'); }, 3000);
     } else {
       btn.style.display = 'none';

@@ -273,7 +273,7 @@ async function reportPullLog(request, env) {
     const answerFormats = new Set(["", "scalar", "number", "option_id", "option_ids[]"]);
     const outcomes = new Set(["filled", "missing", "invalid", "empty"]);
     const clean = (value, maxLength) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, maxLength);
-    if (!jobId || !["captured", "no-fields"].includes(body.diagnostic_status) || !Array.isArray(diagnostics) || diagnostics.length > 40) {
+    if (!jobId || !["captured", "no-fields"].includes(body.diagnostic_status) || !Array.isArray(diagnostics)) {
       return json(request, env, { error: "Invalid answer diagnostics." }, 400);
     }
     record.diagnostic_status = body.diagnostic_status;
@@ -299,6 +299,7 @@ async function reportPullLog(request, env) {
         field_id: item.field_id,
         page: item.page,
         question: clean(item.question, 240),
+        question_source: clean(item.question_source, 40) || "unknown",
         field_type: item.field_type,
         answer_format: answerFormats.has(String(item.answer_format ?? "")) ? String(item.answer_format ?? "") : "",
         numeric_candidate_count: Number.isSafeInteger(item.numeric_candidate_count) && item.numeric_candidate_count >= 0 ? item.numeric_candidate_count : 0,
@@ -432,6 +433,54 @@ async function deleteJobs(request, env) {
   return json(request, env, { error: "The jobs CSV kept changing; refresh and retry." }, 409);
 }
 
+async function archiveJobs(request, env) {
+  if (request.headers.get("Origin") !== env.PAGES_ORIGIN) return json(request, env, { error: "Origin denied." }, 403);
+  const session = await getSession(request, env);
+  if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
+  let body;
+  try { body = await request.json(); }
+  catch { return json(request, env, { error: "Invalid JSON." }, 400); }
+  const ids = [...new Set(Array.isArray(body.job_ids) ? body.job_ids.map(String) : [])];
+  if (!ids.length || ids.length > 500 || ids.some(id => id.length > 200)) {
+    return json(request, env, { error: "Choose between 1 and 500 valid job IDs." }, 400);
+  }
+  const wanted = new Set(ids);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const file = await readFile(session.accessToken, "jobs");
+      const rows = parseCSV(decodeBase64(file.content));
+      const headers = rows[0] || [];
+      const idIndex = headers.indexOf("job_id");
+      const statusIndex = headers.indexOf("status");
+      if (idIndex < 0 || statusIndex < 0) return json(request, env, { error: "The jobs CSV is missing required columns." }, 422);
+      let changed = 0;
+      const updated = rows.map((row, i) => {
+        if (i === 0 || !wanted.has(row[idIndex])) return row;
+        const copy = [...row];
+        copy[statusIndex] = "archived";
+        changed++;
+        return copy;
+      });
+      if (!changed) return json(request, env, { error: "No matching jobs were found." }, 404);
+      const response = await githubRequest(session.accessToken, `/repos/jayreck996/XLS/contents/${FILES.jobs.path}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `chore(jobs): archive selected job(s)`,
+          content: encodeBase64(serializeCSV(updated)),
+          sha: file.sha,
+        }),
+      });
+      if (response.status === 409 || response.status === 422) continue;
+      if (!response.ok) return json(request, env, { error: `GitHub write failed (${response.status}).` }, 502);
+      return json(request, env, { ok: true, archived: changed });
+    } catch (error) {
+      return json(request, env, { error: error.message }, 502);
+    }
+  }
+  return json(request, env, { error: "The jobs CSV kept changing; refresh and retry." }, 409);
+}
+
 function validWorkflow(value) {
   const workflow = String(value || "");
   return WORKFLOWS.has(workflow) ? workflow : "";
@@ -538,6 +587,7 @@ export default {
     if (url.pathname === "/api/pull-log" && request.method === "GET") return getPullLog(request, env);
     if (url.pathname === "/api/logs" && request.method === "GET") return getCsv(request, env, "logs");
     if (url.pathname === "/api/jobs/delete" && request.method === "POST") return deleteJobs(request, env);
+    if (url.pathname === "/api/jobs/archive" && request.method === "POST") return archiveJobs(request, env);
     if (url.pathname === "/api/workflows" && request.method === "GET") return workflowRuns(request, env, url);
     if (url.pathname === "/api/workflow-run" && request.method === "GET") return workflowRun(request, env, url);
     if (url.pathname === "/api/workflows/dispatch" && request.method === "POST") return dispatchWorkflow(request, env);
