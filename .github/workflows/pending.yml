@@ -1,9 +1,7 @@
 name: pending
 
 on:
-  schedule:
-    - cron: "0 0 * * *"
-      timezone: Pacific/Auckland
+  workflow_call: {}
   workflow_dispatch: {}
 
 concurrency:
