@@ -210,6 +210,7 @@
     .log-num.warn { color: var(--c-yellow); }
     .log-num.zero { color: var(--c-muted); }
     .b-scrape { background: var(--c-surface2); color: var(--c-muted); }
+    .b-refresh { background: var(--c-surface2); color: var(--c-accent); }
     .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
     .log-no-pat { text-align: center; padding: 18px; color: var(--c-muted); font-size: 12px; }
     .log-more-btn {
@@ -384,33 +385,17 @@
   <div class="log-row" id="log-row" style="display:none">
     <div class="log-panel">
       <div class="log-panel-header">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
-        <span class="log-panel-title">Scrape snapshots</span>
+        <span class="log-panel-title">Job snapshots</span>
       </div>
       <div class="table-wrap">
-        <table id="scrape-log-tbl">
-          <thead><tr>
-            <th>Run</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
-          </tr></thead>
-          <tbody id="scrape-log-body"></tbody>
-        </table>
-      </div>
-      <button class="log-more-btn" id="scrape-log-more" onclick="showMoreLog('scrape')" style="display:none">More</button>
-    </div>
-    <div class="log-panel">
-      <div class="log-panel-header">
-        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
-        <span class="log-panel-title">Write snapshots</span>
-      </div>
-      <div class="table-wrap">
-        <table id="write-log-tbl">
+        <table id="snapshot-tbl">
           <thead><tr>
             <th>Run</th><th>Type</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
           </tr></thead>
-          <tbody id="write-log-body"></tbody>
+          <tbody id="snapshot-body"></tbody>
         </table>
       </div>
-      <button class="log-more-btn" id="write-log-more" onclick="showMoreLog('write')" style="display:none">More</button>
+      <button class="log-more-btn" id="snapshot-more" onclick="showMoreLog()" style="display:none">More</button>
     </div>
   </div>
   <div class="stats" id="stats"></div>
@@ -515,7 +500,7 @@
   let _deleteConfirmTimer = null;
   let _archiveConfirmTimer = null;
   const _runConfirmTimers = {};
-  let _scrapeLog = [], _writeLog = [], _scrapeShown = 5, _writeShown = 5;
+  let _snapshotLog = [], _snapshotsShown = 5;
   const LOG_PAGE = 5;
 
   const BADGE = {
@@ -803,53 +788,47 @@
     }).join('');
   }
 
-  function renderScrapeLog(rows) {
-    document.getElementById('scrape-log-body').innerHTML = rows.length ? rows.map(r =>
-      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td>${snapshotCells(r)}</tr>`
-    ).join('') : '<tr><td colspan="6" class="log-no-pat">No scrape snapshots yet</td></tr>';
+  function snapshotTypeLabel(type) {
+    const labels = {
+      scrape: ['b-scrape', 'Scrape'],
+      pending: ['b-pending', 'Pending'],
+      review: ['b-review', 'Review'],
+      applied: ['b-applied', 'Applied'],
+      archive: ['b-archived', 'Archive'],
+      delete: ['b-failed', 'Delete'],
+      refresh: ['b-refresh', 'Refresh'],
+    };
+    const [cls, label] = Object.hasOwn(labels, type) ? labels[type] : ['b-pending', type || 'Unknown'];
+    return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
   }
 
-  function renderWriteLog(rows) {
-    document.getElementById('write-log-body').innerHTML = rows.length ? rows.map(r =>
-      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${escapeHtml(r.type)}</td>${snapshotCells(r)}</tr>`
-    ).join('') : '<tr><td colspan="7" class="log-no-pat">No write snapshots yet</td></tr>';
+  function renderSnapshots() {
+    const rows = _snapshotLog.slice(0, _snapshotsShown);
+    document.getElementById('snapshot-body').innerHTML = rows.length ? rows.map(r =>
+      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td>${snapshotCells(r)}</tr>`
+    ).join('') : '<tr><td colspan="7" class="log-no-pat">No snapshots yet</td></tr>';
+    document.getElementById('snapshot-more').style.display = _snapshotLog.length > _snapshotsShown ? '' : 'none';
   }
 
-  function showMoreLog(type) {
-    if (type === 'scrape') {
-      _scrapeShown += LOG_PAGE;
-      renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));
-      document.getElementById('scrape-log-more').style.display = _scrapeShown >= _scrapeLog.length ? 'none' : '';
-    } else {
-      _writeShown += LOG_PAGE;
-      renderWriteLog(_writeLog.slice(0, _writeShown));
-      document.getElementById('write-log-more').style.display = _writeShown >= _writeLog.length ? 'none' : '';
-    }
+  function showMoreLog() {
+    _snapshotsShown += LOG_PAGE;
+    renderSnapshots();
   }
 
   function loadLogs() {
     document.getElementById('log-row').style.display = '';
-    renderScrapeLog([]);
-    renderWriteLog([]);
     api('/api/logs')
-      .then(data => data.text)
-      .then(text => {
-        const all  = parseCSV(text);
-        _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
-        _writeLog    = all.filter(r => r.type !== 'scrape').reverse();
-        _scrapeShown = LOG_PAGE;
-        _writeShown  = LOG_PAGE;
-        renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));
-        renderWriteLog(_writeLog.slice(0, _writeShown));
-        document.getElementById('scrape-log-more').style.display = _scrapeLog.length > _scrapeShown ? '' : 'none';
-        document.getElementById('write-log-more').style.display  = _writeLog.length  > _writeShown  ? '' : 'none';
+      .then(data => {
+        _snapshotLog = parseCSV(data.text).sort((a, b) =>
+          (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+        _snapshotsShown = LOG_PAGE;
+        renderSnapshots();
       })
       .catch(err => {
         console.error('loadLogs failed:', err);
-        const msg = `<tr><td colspan="6" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
-        document.getElementById('scrape-log-body').innerHTML = msg;
-        document.getElementById('write-log-body').innerHTML  =
-          `<tr><td colspan="7" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
+        document.getElementById('snapshot-body').innerHTML =
+          `<tr><td colspan="7" class="log-no-pat">Snapshot error: ${escapeHtml(err.message)}</td></tr>`;
+        document.getElementById('snapshot-more').style.display = 'none';
       });
   }
 
