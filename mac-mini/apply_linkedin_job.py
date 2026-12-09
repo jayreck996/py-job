@@ -89,32 +89,6 @@ def _word_set(text: str) -> set[str]:
     }
 
 
-def keyword_match(label: str, profile: dict) -> str | None:
-    """Legacy matcher retained for compatibility; production filling uses Ollama."""
-
-    # This helper is not used by the production fill flow.
-    tokens = lambda text: tuple(re.findall(r"\w+", text.casefold()))
-    question = tokens(label)
-    sensitive = {"authorized", "authorised", "authorization", "visa", "sponsorship",
-                 "salary", "pay", "experience", "right", "not", "without", "never"}
-    candidates = []
-    for section in ("prefill", "screening_answers"):
-        for aliases, answer in profile.get(section, {}).items():
-            for alias in aliases.split("|"):
-                phrase = tokens(alias)
-                exact = phrase == question
-                if not exact and (set(question) | set(phrase)) & sensitive:
-                    continue
-                if phrase and any(question[i:i+len(phrase)] == phrase for i in range(len(question))):
-                    candidates.append(((exact, len(phrase)), str(answer)))
-    if not candidates:
-        return None
-    best = max(rank for rank, _ in candidates)
-    answers = {answer for rank, answer in candidates if rank == best}
-    return answers.pop() if len(answers) == 1 else None
-
-
-
 MODAL_SEL = (
     "dialog, "
     "[data-test-modal-id='easy-apply-modal'], "
