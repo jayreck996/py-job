@@ -218,12 +218,12 @@
     .b-refresh { background: var(--c-surface2); color: var(--c-accent); }
     .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
     .log-no-pat { text-align: center; padding: 18px; color: var(--c-muted); font-size: 12px; }
-    .log-more-btn {
-      width: 100%; background: none; border: none; border-top: 1px solid var(--c-border);
-      color: var(--c-accent); cursor: pointer; font-size: 11px; padding: 6px 0;
-      text-align: center;
-    }
-    .log-more-btn:hover { background: var(--c-hover); }
+    .snapshot-pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--c-muted); }
+    .snapshot-pagination[hidden] { display: none; }
+    .snapshot-pagination button { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 6px; color: var(--c-text); cursor: pointer; padding: 6px 12px; font: inherit; }
+    .snapshot-pagination button:hover:not(:disabled) { background: var(--c-hover); }
+    .snapshot-pagination button:disabled { opacity: .45; cursor: default; }
+
     @media (max-width: 600px) { .log-row { flex-direction: column; } }
 
     .msg { text-align: center; padding: 56px; color: var(--c-muted); }
@@ -400,7 +400,11 @@
           <tbody id="snapshot-body"></tbody>
         </table>
       </div>
-      <button class="log-more-btn" id="snapshot-more" onclick="showMoreLog()" style="display:none">More</button>
+      <nav class="snapshot-pagination" id="snapshot-pagination" aria-label="Snapshot pages" hidden>
+        <button id="snapshot-prev" type="button" onclick="changeSnapshotPage(-1)" disabled>Previous</button>
+        <span id="snapshot-page-label" role="status" aria-live="polite">Page 1 of 1</span>
+        <button id="snapshot-next" type="button" onclick="changeSnapshotPage(1)" disabled>Next</button>
+      </nav>
     </div>
   </div>
   <div class="stats" id="stats"></div>
@@ -511,7 +515,7 @@
   let _deleteConfirmTimer = null;
   let _archiveConfirmTimer = null;
   const _runConfirmTimers = {};
-  let _snapshotLog = [], _snapshotsShown = 5;
+  let _snapshotLog = [], _snapshotPage = 1;
   const LOG_PAGE = 5;
 
   const BADGE = {
@@ -856,15 +860,21 @@
   }
 
   function renderSnapshots() {
-    const rows = _snapshotLog.slice(0, _snapshotsShown);
+    const pages = Math.max(1, Math.ceil(_snapshotLog.length / LOG_PAGE));
+    _snapshotPage = Math.max(1, Math.min(_snapshotPage, pages));
+    const start = (_snapshotPage - 1) * LOG_PAGE;
+    const rows = _snapshotLog.slice(start, start + LOG_PAGE);
     document.getElementById('snapshot-body').innerHTML = rows.length ? rows.map(r =>
       `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td><td>${snapshotModeLabel(r.mode)}</td>${snapshotCells(r)}</tr>`
     ).join('') : '<tr><td colspan="8" class="log-no-pat">No snapshots yet</td></tr>';
-    document.getElementById('snapshot-more').style.display = _snapshotLog.length > _snapshotsShown ? '' : 'none';
+    document.getElementById('snapshot-pagination').hidden = !_snapshotLog.length;
+    document.getElementById('snapshot-page-label').textContent = `Page ${_snapshotPage} of ${pages}`;
+    document.getElementById('snapshot-prev').disabled = _snapshotPage === 1;
+    document.getElementById('snapshot-next').disabled = _snapshotPage === pages;
   }
 
-  function showMoreLog() {
-    _snapshotsShown += LOG_PAGE;
+  function changeSnapshotPage(direction) {
+    _snapshotPage += direction;
     renderSnapshots();
   }
 
@@ -874,14 +884,14 @@
       .then(data => {
         _snapshotLog = parseCSV(data.text).sort((a, b) =>
           (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
-        _snapshotsShown = LOG_PAGE;
+        _snapshotPage = 1;
         renderSnapshots();
       })
       .catch(err => {
         console.error('loadLogs failed:', err);
         document.getElementById('snapshot-body').innerHTML =
           `<tr><td colspan="8" class="log-no-pat">Snapshot error: ${escapeHtml(err.message)}</td></tr>`;
-        document.getElementById('snapshot-more').style.display = 'none';
+        document.getElementById('snapshot-pagination').hidden = true;
       });
   }
 
