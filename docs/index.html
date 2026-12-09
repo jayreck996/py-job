@@ -167,6 +167,13 @@
     .stat-card.s-review  .count { color: var(--c-yellow); }
     .stat-card.s-archived .count { color: var(--c-muted); }
 
+    .jobs-search { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+    .jobs-search label { flex: 1; min-width: 220px; font-size: 12px; color: var(--c-muted); }
+    .jobs-search input { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 10px 12px;
+      border: 1px solid var(--c-border); border-radius: 8px; background: var(--c-surface); color: var(--c-text); font: inherit; font-size: 14px; }
+    .jobs-search input:focus { outline: 2px solid var(--c-accent); outline-offset: 2px; }
+    #jobs-search-count { font-size: 12px; color: var(--c-muted); }
+    mark.search-match { background: #ffe083; color: #242000; border-radius: 2px; padding: 0; }
     .table-wrap { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 8px; overflow: hidden; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead { background: var(--c-surface2); }
@@ -456,6 +463,14 @@
       </div>
     </div>
   </div>
+  <div class="jobs-search" role="search" aria-label="Search jobs">
+    <label for="jobs-search">Search jobs
+      <input id="jobs-search" type="search" placeholder="Search status, job, company, location, dates or notes…"
+        maxlength="200" autocomplete="off" aria-controls="tbl" aria-describedby="jobs-search-count"
+        oninput="setJobSearch(this.value)" onkeydown="if(event.key === 'Escape') { this.value = ''; setJobSearch(''); }">
+    </label>
+    <span id="jobs-search-count" role="status" aria-live="polite"></span>
+  </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
     <table id="tbl" style="display:none">
@@ -492,6 +507,7 @@
   const LOCAL_PREVIEW_MESSAGE = 'Live dashboard data and workflow actions are available on the published dashboard.';
   let sessionId = sessionStorage.getItem(SESSION_KEY) || '';
   let jobs = [], filter = 'all', sortK = 'updated_at', sortAsc = false;
+  let jobSearch = '';
   let _pullLogLoading = false;
   let pullLogNewestFirst = false;
   const _collapsedPullRuns = new Set();
@@ -595,9 +611,41 @@
     ).join('');
   }
 
+  function searchPattern() {
+    return new RegExp(jobSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  }
+
+  function highlightJobText(value) {
+    const text = String(value ?? '');
+    if (!jobSearch) return escapeHtml(text);
+    let result = '', previous = 0;
+    for (const match of text.matchAll(searchPattern())) {
+      result += escapeHtml(text.slice(previous, match.index)) +
+        `<mark class="search-match">${escapeHtml(match[0])}</mark>`;
+      previous = match.index + match[0].length;
+    }
+    return result + escapeHtml(text.slice(previous));
+  }
+
+  function jobMatchesSearch(job) {
+    if (!jobSearch) return true;
+    const label = (BADGE[job.status] || [null, job.status])[1];
+    return [job.status, label, job.title, job.company, job.location, job.notes,
+      fmtDateTime(job.scraped_at), fmtDate(job.applied_at)]
+      .some(value => searchPattern().test(String(value ?? '')));
+  }
+
+  function setJobSearch(value) {
+    jobSearch = value.trim();
+    selectedIds.clear();
+    renderTable();
+    _updateDeleteBtn();
+  }
+
   function renderTable() {
     const rows = jobs
       .filter(j => {
+        if (!jobMatchesSearch(j)) return false;
         if (filter === 'all') return true;
         if (filter === 'needs-review') return j.status === 'needs-review' || j.status === 'failed';
         return j.status === filter;
@@ -611,7 +659,12 @@
       });
     const tbl = document.getElementById('tbl');
     const msg = document.getElementById('msg');
-    if (!rows.length) { tbl.style.display='none'; msg.style.display=''; msg.textContent='No jobs match.'; return; }
+    document.getElementById('jobs-search-count').textContent = `${rows.length} of ${jobs.length} jobs`;
+    if (!rows.length) {
+      document.getElementById('tbody').innerHTML = '';
+      _updateSelectAll();
+      tbl.style.display='none'; msg.style.display=''; msg.textContent='No jobs match.'; return;
+    }
     tbl.style.display=''; msg.style.display='none';
     document.getElementById('tbody').innerHTML = rows.map(j => {
       const [bcls, blbl] = BADGE[j.status] ?? ['b-pending', j.status];
@@ -619,13 +672,13 @@
       const title = escapeHtml(j.title);
       return `<tr>
         <td class="chk-col"><input type="checkbox" class="row-chk" data-id="${escapeHtml(j.job_id)}" onchange="onRowCheck(this)"></td>
-        <td><span class="badge ${bcls}">${escapeHtml(blbl)}</span></td>
-        <td class="job-title">${href ? `<a href="${href}" target="_blank" rel="noopener noreferrer" title="${title}">${title}</a>` : title}</td>
-        <td title="${escapeHtml(j.company)}">${escapeHtml(j.company)}</td>
-        <td class="muted col-loc" title="${escapeHtml(j.location||'')}">${escapeHtml(j.location||'—')}</td>
-        <td class="muted">${escapeHtml(fmtDateTime(j.scraped_at))}</td>
-        <td class="muted">${escapeHtml(fmtDate(j.applied_at))}</td>
-        <td class="notes" title="${escapeHtml(j.notes||'')}">${escapeHtml(j.notes||'')}</td>
+        <td><span class="badge ${bcls}">${highlightJobText(blbl)}</span></td>
+        <td class="job-title">${href ? `<a href="${href}" target="_blank" rel="noopener noreferrer" title="${title}">${highlightJobText(j.title)}</a>` : highlightJobText(j.title)}</td>
+        <td title="${escapeHtml(j.company)}">${highlightJobText(j.company)}</td>
+        <td class="muted col-loc" title="${escapeHtml(j.location||'')}">${highlightJobText(j.location||'—')}</td>
+        <td class="muted">${highlightJobText(fmtDateTime(j.scraped_at))}</td>
+        <td class="muted">${highlightJobText(fmtDate(j.applied_at))}</td>
+        <td class="notes" title="${escapeHtml(j.notes||'')}">${highlightJobText(j.notes||'')}</td>
       </tr>`;
     }).join('');
     document.querySelectorAll('.row-chk').forEach(c => { if (selectedIds.has(c.dataset.id)) c.checked = true; });
