@@ -188,6 +188,26 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                 detail = f"silent validation block | buttons: {btn_labels[:8]} | page text: {text_snip} | fields: {field_summary}"
                 if validation:
                     detail += f" | browser validation: {validation}"
+
+            # LinkedIn sometimes opens an Education (or similar) edit sub-form
+            # after clicking Next — it shares the same page counter so the stuck
+            # check fires. Detect by "Save" + an "education" button, fill the
+            # sub-form with Ollama, then click Save to dismiss and retry.
+            _all_btns = [(b, (b.inner_text().strip() or b.get_attribute("aria-label") or "").lower())
+                         for b in modal.query_selector_all("button") if b.is_visible()]
+            _has_save_btn = any(t == "save" for _, t in _all_btns)
+            _has_edu_btn  = any("education" in t for _, t in _all_btns)
+            if _has_save_btn and _has_edu_btn:
+                _sub_issues = fill_fields(modal, page, profile, phone, None, resume_path, _page_num + 1)
+                if not _sub_issues:
+                    _save_el = next((b for b, t in _all_btns if t == "save"), None)
+                    if _save_el:
+                        _save_el.click()
+                        time.sleep(2)
+                        prev_modal_text   = ""
+                        prev_page_counter = ""
+                        continue
+
             return "needs-review", f"stuck on form page {_page_num} — {detail}"
         prev_modal_text   = current_modal_text
         prev_page_counter = current_page_counter
