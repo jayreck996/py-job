@@ -35,6 +35,14 @@ XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 
 
+FIELDNAMES = [
+    "job_id", "title", "company", "location", "url",
+    "status", "scraped_at", "applied_at", "notes",
+]
+
+_GH_RETRY_DELAYS = [10, 30, 60, 120, 180]
+
+
 def fetch_latest_jobs() -> list | None:
     if not XLS_PAT or not XLS_REPO:
         print("ERROR: XLS_PAT / XLS_REPO not set.", flush=True)

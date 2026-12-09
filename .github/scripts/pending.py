@@ -35,12 +35,18 @@ STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
 PULL_WORKFLOW = os.environ.get("PULL_WORKFLOW", RUN_MODE)
 MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
-APPLIED_NOTE_FRAGMENT = "easy apply button not found"
+UNCONFIRMED_NOTE_FRAGMENTS = ("easy apply button not found", "job unavailable", "page not found")
 ARCHIVED_NOTE_FRAGMENT = "job no longer accepting applications"
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
 PROFILE_JSON   = Path(os.environ.get("PROFILE_JSON", ""))
+
+
+FIELDNAMES = [
+    "job_id", "title", "company", "location", "url",
+    "status", "scraped_at", "applied_at", "notes",
+]
 
 
 def _auth_headers() -> dict:
@@ -201,8 +207,8 @@ def _classify_apply_result(result: dict) -> dict:
     note = str(result.get("notes", "")).strip().casefold()
     if ARCHIVED_NOTE_FRAGMENT in note:
         result["status"] = "archived"
-    elif APPLIED_NOTE_FRAGMENT in note:
-        result["status"] = "applied"
+    elif any(fragment in note for fragment in UNCONFIRMED_NOTE_FRAGMENTS):
+        result["status"] = "needs-review"
     elif result.get("status") == "failed":
         result["status"] = "needs-review"
     return result
@@ -215,6 +221,8 @@ def _apply_reason_code(status: str, notes: str) -> str:
     if status == "archived":
         return "archived"
     note = str(notes or "").casefold()
+    if any(fragment in note for fragment in UNCONFIRMED_NOTE_FRAGMENTS):
+        return "job_page_unconfirmed"
     if "missing or invalid fields" in note:
         return "field_validation"
     if "stuck on form page" in note:
