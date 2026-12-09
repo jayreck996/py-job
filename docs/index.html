@@ -270,6 +270,28 @@
     .btn-delete:hover, .btn-delete.confirm { border-color: var(--c-red); color: var(--c-red); }
     .btn-archive:hover, .btn-archive.confirm { border-color: var(--c-yellow); color: var(--c-yellow); }
     .btn-delete:disabled, .btn-archive:disabled { opacity: .6; cursor: not-allowed; }
+    .more-wrap { display: flex; gap: 8px; align-items: center; position: relative; }
+    #more-btn {
+      background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 20px;
+      color: var(--c-muted); cursor: pointer; display: none; align-items: center; gap: 6px;
+      font-size: 14px; font-weight: 600; padding: 9px 14px;
+      transition: border-color .15s, color .15s;
+    }
+    #more-btn:hover { border-color: var(--c-accent); color: var(--c-text); }
+    #workflow-btns { display: flex; gap: 8px; }
+    @media (max-width: 640px) {
+      #more-btn { display: flex; }
+      #workflow-btns {
+        display: none;
+        position: absolute; right: 0; top: calc(100% + 6px);
+        flex-direction: column; min-width: 190px;
+        background: var(--c-surface); border: 1px solid var(--c-border);
+        border-radius: 10px; padding: 6px; gap: 4px;
+        box-shadow: 0 8px 24px rgba(0,0,0,.35); z-index: 50;
+      }
+      #workflow-btns.open { display: flex; }
+      #workflow-btns .btn-run { border-radius: 6px; justify-content: flex-start; width: 100%; }
+    }
     .chk-col { width: 32px; text-align: center; }
     input[type=checkbox] { cursor: pointer; accent-color: var(--c-accent); width: 15px; height: 15px; }
 
@@ -412,32 +434,42 @@
         <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466z"/>
       </svg>
     </button>
-    <button class="btn-run" id="scrape-btn" onclick="triggerWorkflow('scrape.yml','scrape-btn','Scrape')">
-      <svg id="scrape-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>
-      </svg>
-      <span id="scrape-btn-label">Scrape</span>
-    </button>
-    <button class="btn-run" id="pending-btn" onclick="triggerWorkflow('pending.yml','pending-btn','Apply pending')">
-      <svg id="pending-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09z"/>
-      </svg>
-      <span id="pending-btn-label">Apply pending</span>
-    </button>
-    <button class="btn-run" id="review-btn" onclick="triggerWorkflow('review.yml','review-btn','Retry review')">
-      <svg id="review-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41m-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9"/>
-        <path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5 5 0 0 0 8 3M3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9z"/>
-      </svg>
-      <span id="review-btn-label">Retry review</span>
-    </button>
-    <button class="btn-run" id="applied-btn" onclick="triggerWorkflow('applied.yml','applied-btn','Applied')">
-      <svg id="applied-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/>
-        <path d="m10.97 4.97-.02.022-3.473 4.425-2.093-2.094a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05"/>
-      </svg>
-      <span id="applied-btn-label">Applied</span>
-    </button>
+    <div class="more-wrap">
+      <button id="more-btn" onclick="toggleMoreMenu()">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M3 9.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3"/>
+        </svg>
+        More
+      </button>
+      <div id="workflow-btns">
+        <button class="btn-run" id="scrape-btn" onclick="triggerWorkflow('scrape.yml','scrape-btn','Scrape')">
+          <svg id="scrape-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708z"/>
+          </svg>
+          <span id="scrape-btn-label">Scrape</span>
+        </button>
+        <button class="btn-run" id="pending-btn" onclick="triggerWorkflow('pending.yml','pending-btn','Apply pending')">
+          <svg id="pending-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09z"/>
+          </svg>
+          <span id="pending-btn-label">Apply pending</span>
+        </button>
+        <button class="btn-run" id="review-btn" onclick="triggerWorkflow('review.yml','review-btn','Retry review')">
+          <svg id="review-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M11.534 7h3.932a.25.25 0 0 1 .192.41l-1.966 2.36a.25.25 0 0 1-.384 0l-1.966-2.36a.25.25 0 0 1 .192-.41m-11 2h3.932a.25.25 0 0 0 .192-.41L2.692 6.23a.25.25 0 0 0-.384 0L.342 8.59A.25.25 0 0 0 .534 9"/>
+            <path fill-rule="evenodd" d="M8 3c-1.552 0-2.94.707-3.857 1.818a.5.5 0 1 1-.771-.636A6.002 6.002 0 0 1 13.917 7H12.9A5 5 0 0 0 8 3M3.1 9a5.002 5.002 0 0 0 8.757 2.182.5.5 0 1 1 .771.636A6.002 6.002 0 0 1 2.083 9z"/>
+          </svg>
+          <span id="review-btn-label">Retry review</span>
+        </button>
+        <button class="btn-run" id="applied-btn" onclick="triggerWorkflow('applied.yml','applied-btn','Applied')">
+          <svg id="applied-btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/>
+            <path d="m10.97 4.97-.02.022-3.473 4.425-2.093-2.094a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05"/>
+          </svg>
+          <span id="applied-btn-label">Applied</span>
+        </button>
+      </div>
+    </div>
   </div>
   <div class="table-wrap">
     <div class="msg" id="msg">Loading…</div>
@@ -733,6 +765,14 @@
       btn.style.display = 'none';
     }
   }
+
+  function toggleMoreMenu() {
+    document.getElementById('workflow-btns').classList.toggle('open');
+  }
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.more-wrap'))
+      document.getElementById('workflow-btns').classList.remove('open');
+  });
 
   function setFilter(f) { filter = f; renderStats(); renderTable(); }
 
