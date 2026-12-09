@@ -48,14 +48,14 @@ jobs:
         id: cfg
         run: python3 .github/scripts/pipeline_config.py scrape
 
-      - name: Mint XLS,LOG installation token
+      - name: Mint XLS,CSV,LOG installation token
         id: data_token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
           app-id: ${{ vars.DATA_APP_ID }}
           private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: XLS,LOG
+          repositories: XLS,CSV,LOG
           permission-contents: write
 
       - name: Check out XLS
@@ -67,7 +67,7 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.data_token.outputs.token }}
 
-      - name: Check out LOG
+      - name: Check out history repository
         uses: actions/checkout@v4
         with:
           repository: ${{ steps.cfg.outputs.log_repository }}
@@ -114,7 +114,7 @@ jobs:
             "chore(read): LinkedIn scrape $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish LOG.log
+      - name: Publish history CSV
         run: |
           log_rel="${{ steps.cfg.outputs.log_file }}"
           checkout="${{ steps.cfg.outputs.log_checkout_path }}"

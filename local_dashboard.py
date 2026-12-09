@@ -14,7 +14,7 @@ OWNER = "jayreck996"
 PY_JOB = f"repos/{OWNER}/py-job"
 FEEDS = {
     "/api/jobs": f"repos/{OWNER}/XLS/contents/PY-JOB/LINKEDIN/jobs.csv",
-    "/api/logs": f"repos/{OWNER}/LOG/contents/PY-JOB/LINKEDIN/LOG.log",
+    "/api/logs": f"repos/{OWNER}/CSV/contents/PY-JOB/LINKEDIN/CSV.csv",
 }
 JOBS_ENDPOINT = f"repos/{OWNER}/XLS/contents/PY-JOB/LINKEDIN/jobs.csv"
 VALID_WORKFLOWS = {"scrape.yml", "pending.yml", "applied.yml", "review.yml"}

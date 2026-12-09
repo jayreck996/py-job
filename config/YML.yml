@@ -9,11 +9,14 @@ config:
   paths:
     xls_path:   XLS/PY-JOB/LINKEDIN
     jobs_csv:   XLS/PY-JOB/LINKEDIN/jobs.csv
+    log_file:   CSV/PY-JOB/LINKEDIN/CSV.csv
     resume_pdf: PDF/PY-JOB/LINKEDIN/resume.pdf
 
   repositories:
     xls: jayreck996/XLS
     xls_checkout: XLS
+    log: jayreck996/CSV
+    log_checkout: CSV
     pdf: jayreck996/PDF
     pdf_checkout: PDF
 

@@ -1,6 +1,6 @@
 const FILES = {
   jobs: { repo: "XLS", path: "PY-JOB/LINKEDIN/jobs.csv" },
-  logs: { repo: "LOG", path: "PY-JOB/LINKEDIN/LOG.log" },
+  logs: { repo: "CSV", path: "PY-JOB/LINKEDIN/CSV.csv" },
 };
 const WORKFLOWS = new Set(["scrape.yml", "pending.yml", "applied.yml", "review.yml"]);
 const SESSION_TTL = 60 * 60 * 8;
