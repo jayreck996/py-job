@@ -131,10 +131,64 @@ async function readFile(token, name) {
   return response.json();
 }
 
+const SNAPSHOT_FIELDS = ["timestamp", "type", "pending", "reviewed", "applied", "archived", "deleted", "event_id"];
+
+async function appendSnapshot(token, kind, eventId, deleted = 0) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const historyFile = await readFile(token, "logs");
+    const history = parseCSV(decodeBase64(historyFile.content));
+    if (history[0]?.join(",") !== SNAPSHOT_FIELDS.join(",")) throw new Error("Unexpected snapshot CSV columns.");
+    if (history.slice(1).some(row => row[7] === eventId)) return;
+    const jobsFile = await readFile(token, "jobs");
+    const jobs = parseCSV(decodeBase64(jobsFile.content));
+    const statusIndex = jobs[0].indexOf("status");
+    if (statusIndex < 0) throw new Error("Jobs status column is missing.");
+    const count = status => jobs.slice(1).filter(row => row[statusIndex] === status).length;
+    const previousDeleted = Math.max(0, ...history.slice(1).map(row => Number(row[6]) || 0));
+    history.push([new Date().toISOString(), kind, count("pending"), count("needs-review"),
+      count("applied"), count("archived"), previousDeleted + deleted, eventId]);
+    const response = await githubRequest(token, `/repos/jayreck996/${FILES.logs.repo}/contents/${FILES.logs.path}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: `chore(snapshot): ${kind}`, sha: historyFile.sha,
+        content: encodeBase64(serializeCSV(history)) }),
+    });
+    if ([409, 422].includes(response.status)) continue;
+    if (!response.ok) throw new Error(`Snapshot write failed (${response.status}).`);
+    return;
+  }
+  throw new Error("Snapshot CSV kept changing.");
+}
+
+async function saveActionSnapshot(token, env, kind, eventId, deleted = 0) {
+  // Keep a recovery record until the cross-repository snapshot has succeeded.
+  const key = `snapshot-pending:${eventId}`;
+  await env.SESSIONS.put(key, JSON.stringify({ kind, eventId, deleted }));
+  try {
+    await appendSnapshot(token, kind, eventId, deleted);
+    await env.SESSIONS.delete(key);
+    return false;
+  } catch { return true; }
+}
+
+async function retrySnapshots(token, env) {
+  let cursor;
+  do {
+    const page = await env.SESSIONS.list({ prefix: "snapshot-pending:", cursor });
+    for (const key of page.keys) {
+      const task = await env.SESSIONS.get(key.name, "json");
+      if (!task) continue;
+      await appendSnapshot(token, task.kind, task.eventId, task.deleted);
+      await env.SESSIONS.delete(key.name);
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+}
+
 async function getCsv(request, env, name) {
   const session = await getSession(request, env);
   if (!session) return json(request, env, { error: "Sign in with GitHub to load private dashboard data." }, 401);
   try {
+    if (name === "logs") await retrySnapshots(session.accessToken, env);
     const file = await readFile(session.accessToken, name);
     return json(request, env, { text: decodeBase64(file.content), sha: file.sha });
   } catch (error) {
@@ -425,7 +479,9 @@ async function deleteJobs(request, env) {
       });
       if (response.status === 409 || response.status === 422) continue;
       if (!response.ok) return json(request, env, { error: `GitHub write failed (${response.status}).` }, 502);
-      return json(request, env, { ok: true, deleted: rows.length - remaining.length });
+      const commit = await response.json();
+      const snapshot_pending = await saveActionSnapshot(session.accessToken, env, "delete", commit.commit.sha, rows.length - remaining.length);
+      return json(request, env, { ok: true, deleted: rows.length - remaining.length, snapshot_pending });
     } catch (error) {
       return json(request, env, { error: error.message }, 502);
     }
@@ -473,7 +529,9 @@ async function archiveJobs(request, env) {
       });
       if (response.status === 409 || response.status === 422) continue;
       if (!response.ok) return json(request, env, { error: `GitHub write failed (${response.status}).` }, 502);
-      return json(request, env, { ok: true, archived: changed });
+      const commit = await response.json();
+      const snapshot_pending = await saveActionSnapshot(session.accessToken, env, "archive", commit.commit.sha);
+      return json(request, env, { ok: true, archived: changed, snapshot_pending });
     } catch (error) {
       return json(request, env, { error: error.message }, 502);
     }

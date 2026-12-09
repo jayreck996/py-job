@@ -385,12 +385,12 @@
     <div class="log-panel">
       <div class="log-panel-header">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
-        <span class="log-panel-title">Scrape runs</span>
+        <span class="log-panel-title">Scrape snapshots</span>
       </div>
       <div class="table-wrap">
         <table id="scrape-log-tbl">
           <thead><tr>
-            <th>Run</th><th>New</th><th>Found</th>
+            <th>Run</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
           </tr></thead>
           <tbody id="scrape-log-body"></tbody>
         </table>
@@ -400,12 +400,12 @@
     <div class="log-panel">
       <div class="log-panel-header">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" style="color:var(--c-muted)"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0zM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215z"/></svg>
-        <span class="log-panel-title">Write runs</span>
+        <span class="log-panel-title">Write snapshots</span>
       </div>
       <div class="table-wrap">
         <table id="write-log-tbl">
           <thead><tr>
-            <th>Run</th><th>Type</th><th>Pending</th><th>Flagged</th><th>Applied</th>
+            <th>Run</th><th>Type</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
           </tr></thead>
           <tbody id="write-log-body"></tbody>
         </table>
@@ -702,7 +702,7 @@
     btn.style.display = ''; btn.disabled = true; btn.classList.add('spinning');
     document.getElementById('delete-label').textContent = 'Syncing…';
     api('/api/jobs/delete', { method: 'POST', body: JSON.stringify({ job_ids: toDelete }) })
-      .then(() => _showDeleteDone('ok'))
+      .then(() => { _showDeleteDone('ok'); loadLogs(); })
       .catch(error => {
         console.error('Delete failed:', error);
         jobs = previous;
@@ -745,7 +745,7 @@
     btn.style.display = ''; btn.disabled = true; btn.classList.add('spinning');
     document.getElementById('archive-label').textContent = 'Syncing…';
     api('/api/jobs/archive', { method: 'POST', body: JSON.stringify({ job_ids: toArchive }) })
-      .then(() => _showArchiveDone('ok'))
+      .then(() => { _showArchiveDone('ok'); loadLogs(); })
       .catch(error => {
         console.error('Archive failed:', error);
         jobs = previous;
@@ -796,45 +796,23 @@
     return `<span class="log-num ${cls}">${n ?? '—'}</span>`;
   }
 
-  function renderScrapeLog(rows) {
-    if (!rows.length) {
-      document.getElementById('scrape-log-body').innerHTML =
-        '<tr><td colspan="3" class="log-no-pat">No scrape runs yet</td></tr>';
-      return;
-    }
-    document.getElementById('scrape-log-body').innerHTML = rows.map(r => {
-      const val = r.pending ?? r.new;
-      const n = parseInt(val) || 0;
-      const f = parseInt(r.found) || 0;
-      return `<tr>
-        <td class="muted">${escapeHtml(fmtDateTime(r.run || r.run_at))}</td>
-        <td>${logNum(val, n > 0 ? 'pos' : 'zero')}</td>
-        <td>${logNum(f || null, f > 0 ? 'pos' : 'zero')}</td>
-      </tr>`;
+  function snapshotCells(row) {
+    return ['pending', 'reviewed', 'applied', 'archived', 'deleted'].map(key => {
+      const value = Number(row[key]) || 0;
+      return `<td>${logNum(value, value > 0 ? (key === 'reviewed' ? 'warn' : 'pos') : 'zero')}</td>`;
     }).join('');
   }
 
+  function renderScrapeLog(rows) {
+    document.getElementById('scrape-log-body').innerHTML = rows.length ? rows.map(r =>
+      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td>${snapshotCells(r)}</tr>`
+    ).join('') : '<tr><td colspan="6" class="log-no-pat">No scrape snapshots yet</td></tr>';
+  }
+
   function renderWriteLog(rows) {
-    if (!rows.length) {
-      document.getElementById('write-log-body').innerHTML =
-        '<tr><td colspan="5" class="log-no-pat">No write runs yet</td></tr>';
-      return;
-    }
-    document.getElementById('write-log-body').innerHTML = rows.map(r => {
-      const badge = r.type === 'pending'
-        ? `<span class="badge b-pending">pending</span>`
-        : `<span class="badge b-check">applied</span>`;
-      const p = parseInt(r.pending ?? r.new ?? (r.type === 'applied' || r.type === 'check' ? r.requeued : '')) || 0;
-      const f = parseInt(r.flagged) || 0;
-      const a = parseInt(r.applied ?? r.confirmed) || 0;
-      return `<tr>
-        <td class="muted">${escapeHtml(fmtDateTime(r.run || r.run_at))}</td>
-        <td>${badge}</td>
-        <td>${logNum(p, p > 0 ? 'pos' : 'zero')}</td>
-        <td>${logNum(f, f > 0 ? 'warn' : 'zero')}</td>
-        <td>${logNum(a, a > 0 ? 'pos' : 'zero')}</td>
-      </tr>`;
-    }).join('');
+    document.getElementById('write-log-body').innerHTML = rows.length ? rows.map(r =>
+      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${escapeHtml(r.type)}</td>${snapshotCells(r)}</tr>`
+    ).join('') : '<tr><td colspan="7" class="log-no-pat">No write snapshots yet</td></tr>';
   }
 
   function showMoreLog(type) {
@@ -858,7 +836,7 @@
       .then(text => {
         const all  = parseCSV(text);
         _scrapeLog   = all.filter(r => r.type === 'scrape').reverse();
-        _writeLog    = all.filter(r => r.type === 'pending' || r.type === 'applied' || r.type === 'check').reverse();
+        _writeLog    = all.filter(r => r.type !== 'scrape').reverse();
         _scrapeShown = LOG_PAGE;
         _writeShown  = LOG_PAGE;
         renderScrapeLog(_scrapeLog.slice(0, _scrapeShown));
@@ -868,10 +846,10 @@
       })
       .catch(err => {
         console.error('loadLogs failed:', err);
-        const msg = `<tr><td colspan="3" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
+        const msg = `<tr><td colspan="6" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
         document.getElementById('scrape-log-body').innerHTML = msg;
         document.getElementById('write-log-body').innerHTML  =
-          `<tr><td colspan="5" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
+          `<tr><td colspan="7" class="log-no-pat">Log error: ${escapeHtml(err.message)}</td></tr>`;
       });
   }
 

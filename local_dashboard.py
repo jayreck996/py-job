@@ -4,9 +4,13 @@ import csv
 import io
 import json
 import subprocess
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / ".github" / "scripts"))
+from history_snapshot import record as record_snapshot
 
 PORT = 8080
 DOC = Path(__file__).resolve().parent / "docs" / "index.html"
@@ -30,7 +34,33 @@ def _gh(path, method="GET", body=None):
     return json.loads(raw) if raw.strip() else {}
 
 
+SNAPSHOT_QUEUE = Path(__file__).resolve().parent / ".snapshot-pending.json"
+
+
+def _recover_snapshots():
+    if not SNAPSHOT_QUEUE.exists():
+        return
+    tasks = json.loads(SNAPSHOT_QUEUE.read_text())
+    for task in list(tasks):
+        record_snapshot(_gh, JOBS_ENDPOINT, FEEDS["/api/logs"], **task)
+        tasks.remove(task)
+        SNAPSHOT_QUEUE.write_text(json.dumps(tasks))
+
+
+def _save_snapshot(kind, event_id, deleted):
+    tasks = json.loads(SNAPSHOT_QUEUE.read_text()) if SNAPSHOT_QUEUE.exists() else []
+    tasks.append(dict(kind=kind, event_id=event_id, deleted=deleted))
+    SNAPSHOT_QUEUE.write_text(json.dumps(tasks))
+    try:
+        _recover_snapshots()
+        return False
+    except Exception:
+        return True
+
+
 def _read_file(endpoint):
+    if endpoint == FEEDS["/api/logs"]:
+        _recover_snapshots()
     data = _gh(endpoint)
     content = data.get("content", "")
     if not content:
@@ -144,7 +174,7 @@ class Dashboard(BaseHTTPRequestHandler):
             except Exception:
                 self._json({"error": "Dispatch failed."}, 502)
 
-        elif path == "/api/jobs/delete":
+        elif path in ("/api/jobs/delete", "/api/jobs/archive"):
             ids = body.get("job_ids", [])
             if not ids or not isinstance(ids, list) or len(ids) > 500:
                 self._json({"error": "Invalid job_ids."}, 400)
@@ -162,18 +192,31 @@ class Dashboard(BaseHTTPRequestHandler):
                     except ValueError:
                         self._json({"error": "No job_id column."}, 422)
                         return
-                    kept = [rows[0]] + [r for r in rows[1:] if r[id_idx] not in to_delete]
-                    if len(kept) == len(rows):
+                    action = "archive" if path.endswith("archive") else "delete"
+                    if action == "archive":
+                        status_idx = rows[0].index("status")
+                        kept = [list(r) for r in rows]
+                        changed = 0
+                        for row in kept[1:]:
+                            if row[id_idx] in to_delete and row[status_idx] != "archived":
+                                row[status_idx] = "archived"
+                                changed += 1
+                    else:
+                        kept = [rows[0]] + [r for r in rows[1:] if r[id_idx] not in to_delete]
+                        changed = len(rows) - len(kept)
+                    if not changed:
                         self._json({"error": "No matching jobs found."}, 404)
                         return
                     buf = io.StringIO()
                     csv.writer(buf, quoting=csv.QUOTE_ALL).writerows(kept)
                     content = base64.b64encode(buf.getvalue().encode()).decode()
-                    _gh(JOBS_ENDPOINT, "PUT", {
-                        "message": "chore(jobs): delete selected job(s)",
+                    saved = _gh(JOBS_ENDPOINT, "PUT", {
+                        "message": f"chore(jobs): {action} selected job(s)",
                         "content": content, "sha": sha,
                     })
-                    self._json({"ok": True, "deleted": len(rows) - len(kept)})
+                    snapshot_pending = _save_snapshot(action, saved["commit"]["sha"], changed if action == "delete" else 0)
+                    self._json({"ok": True, "archived" if action == "archive" else "deleted": changed,
+                                "snapshot_pending": snapshot_pending})
                     return
                 self._json({"error": "CSV conflict, refresh and retry."}, 409)
             except Exception as e:

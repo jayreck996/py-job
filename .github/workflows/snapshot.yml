@@ -1,0 +1,34 @@
+name: snapshot
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mint snapshot installation token
+        id: data_token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.DATA_APP_ID }}
+          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: XLS,CSV
+          permission-contents: write
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Save current job status snapshot
+        env:
+          HISTORY_TOKEN: ${{ steps.data_token.outputs.token }}
+          JOBS_REPOSITORY: jayreck996/XLS
+          JOBS_PATH: PY-JOB/LINKEDIN/jobs.csv
+          HISTORY_REPOSITORY: jayreck996/CSV
+          HISTORY_PATH: PY-JOB/LINKEDIN/CSV.csv
+          SNAPSHOT_TYPE: refresh
+        run: python3 .github/scripts/history_snapshot.py

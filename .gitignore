@@ -8,3 +8,5 @@ __pycache__/
 docs/local-config.js
 
 mac-mini/.application-tasks/
+
+.snapshot-pending.json

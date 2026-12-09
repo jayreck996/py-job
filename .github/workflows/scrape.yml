@@ -67,15 +67,6 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.data_token.outputs.token }}
 
-      - name: Check out history repository
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ steps.cfg.outputs.log_repository }}
-          ref: main
-          path: ${{ steps.cfg.outputs.log_checkout_path }}
-          fetch-depth: 0
-          token: ${{ steps.data_token.outputs.token }}
-
       - name: Initialize Mac mini polling log
         env:
           PULL_LOG: LOG/PY-JOB/PULL.log
@@ -96,7 +87,6 @@ jobs:
           SEARCH_KEYWORDS:         ${{ steps.cfg.outputs.search_keywords }}
           SEARCH_LOCATION:         ${{ steps.cfg.outputs.search_location }}
           SEARCH_MAX:              ${{ steps.cfg.outputs.search_max }}
-          RUN_LOG:                 ${{ steps.cfg.outputs.log_file }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
           PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
           PULL_APP_ID:            ${{ vars.DATA_APP_ID }}
@@ -114,11 +104,17 @@ jobs:
             "chore(read): LinkedIn scrape $(date -u +%Y-%m-%d)" \
             "${csv_rel#${checkout}/}"
 
-      - name: Publish history CSV
+      - name: Save job status snapshot
+        env:
+          HISTORY_TOKEN: ${{ steps.data_token.outputs.token }}
+          JOBS_REPOSITORY: ${{ steps.cfg.outputs.xls_repository }}
+          JOBS_PATH: ${{ steps.cfg.outputs.jobs_csv }}
+          JOBS_CHECKOUT: ${{ steps.cfg.outputs.xls_checkout_path }}
+          HISTORY_REPOSITORY: ${{ steps.cfg.outputs.log_repository }}
+          HISTORY_PATH: ${{ steps.cfg.outputs.log_file }}
+          HISTORY_CHECKOUT: ${{ steps.cfg.outputs.log_checkout_path }}
+          SNAPSHOT_TYPE: scrape
         run: |
-          log_rel="${{ steps.cfg.outputs.log_file }}"
-          checkout="${{ steps.cfg.outputs.log_checkout_path }}"
-          bash .github/scripts/publish-changes.sh \
-            "$checkout" \
-            "chore(log): scrape run $(date -u +%Y-%m-%d)" \
-            "${log_rel#${checkout}/}"
+          export JOBS_PATH="${JOBS_PATH#${JOBS_CHECKOUT}/}"
+          export HISTORY_PATH="${HISTORY_PATH#${HISTORY_CHECKOUT}/}"
+          python3 .github/scripts/history_snapshot.py
