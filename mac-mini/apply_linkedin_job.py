@@ -361,8 +361,11 @@ def main() -> None:
             time.sleep(2)
 
             # ── Fast status checks before touching the form ───────────────────
-            if application_status(page)[0] == "applied":
-                result("applied", "already applied per explicit LinkedIn status")
+            initial_status, initial_notes = application_status(page)
+            if initial_status in ("applied", "archived"):
+                result(initial_status, initial_notes)
+            if initial_notes.startswith("session unavailable"):
+                result("needs-review", initial_notes)
 
             if page.query_selector(
                 "span:has-text('No longer accepting applications'), "

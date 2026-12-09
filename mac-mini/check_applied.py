@@ -5,7 +5,7 @@ Visits a LinkedIn job page and verifies the application was actually submitted.
 Decision logic (conservative — false negative is better than false positive):
   1. Session expired (redirected to login)  → needs-review (re-check after re-login)
   2. Easy Apply button still visible        → needs-review
-  3. Job no longer available                → needs-review
+  3. Job no longer available                → archived
   4. Explicit Applied indicator found       → applied (confirmed)
   5. Anything else / uncertain             → needs-review (safe re-queue)
 
@@ -41,6 +41,7 @@ LOGIN_SEL = (
 REMOVED_SEL = (
     "h1:has-text('This job is no longer available'), "
     "div.jobs-details__not-found, "
+    "p:has-text('Job id provided may not be valid'), "
     "section:has-text('No longer accepting applications')"
 )
 
@@ -71,10 +72,10 @@ def visible(page, selector):
 def application_status(page):
     if any(part in page.url for part in ("/login", "/authwall", "/checkpoint")):
         return "needs-review", "session unavailable — re-login and re-check"
+    if visible(page, REMOVED_SEL):
+        return "archived", "job unavailable — posting removed or job ID invalid"
     if visible(page, EASY_APPLY_SEL):
         return "needs-review", "submission not confirmed: Easy Apply button still visible"
-    if visible(page, REMOVED_SEL):
-        return "needs-review", "job unavailable — application cannot be confirmed"
     if visible(page, APPLIED_SEL):
         return "applied", "confirmed: explicit LinkedIn application submitted status"
     return "needs-review", "submission not confirmed: no explicit applied status"

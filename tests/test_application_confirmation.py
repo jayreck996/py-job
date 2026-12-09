@@ -29,8 +29,18 @@ class ConfirmationTests(unittest.TestCase):
     def test_hidden_confirmation_is_not_evidence(self):
         self.assertEqual(check.application_status(self.page(hidden=(check.APPLIED_SEL,)))[0], 'needs-review')
 
-    def test_removed_posting_is_unconfirmed(self):
-        self.assertEqual(check.application_status(self.page((check.REMOVED_SEL,)))[0], 'needs-review')
+    def test_removed_posting_is_archived(self):
+        self.assertEqual(check.application_status(self.page((check.REMOVED_SEL,)))[0], 'archived')
+
+    def test_invalid_job_id_message_is_detected(self):
+        self.assertIn("Job id provided may not be valid", check.REMOVED_SEL)
+        page = self.page((check.REMOVED_SEL, check.APPLIED_SEL))
+        self.assertEqual(check.application_status(page)[0], 'archived')
+
+    def test_login_page_is_not_archived(self):
+        page = self.page((check.REMOVED_SEL,))
+        page.url = 'https://www.linkedin.com/login'
+        self.assertEqual(check.application_status(page)[0], 'needs-review')
 
     def test_expired_session_is_unconfirmed(self):
         page = self.page((check.APPLIED_SEL,))
@@ -47,8 +57,10 @@ class ConfirmationTests(unittest.TestCase):
         modal.query_selector.side_effect = lambda selector: submit if 'Submit application' in selector else None
         # LinkedIn uses an alternative modal selector; the old code treated
         # absence of data-test-modal-id as proof that submission succeeded.
-        page.query_selector.side_effect = lambda selector: modal if selector == apply.MODAL_SEL else None
-        status, notes = apply.handle_form(page, '', {}, max_pages=1)
+        page.query_selector.side_effect = lambda selector: (modal if selector == apply.MODAL_SEL else
+                                                           submit if 'Submit application' in selector else None)
+        with patch.object(apply, 'fill_fields', return_value=[]):
+            status, notes = apply.handle_form(page, '', {}, max_pages=1)
         submit.click.assert_called_once()
         self.assertEqual(status, 'needs-review')
         self.assertIn('without explicit submission confirmation', notes)
