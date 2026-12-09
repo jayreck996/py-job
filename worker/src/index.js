@@ -313,6 +313,7 @@ async function reportPullLog(request, env) {
       "applied", "archived", "field_validation", "stuck_page_validation",
       "submit_unconfirmed", "navigation_button_missing", "page_limit_reached",
       "modal_closed_unconfirmed", "task_timeout", "needs_review_unspecified", "apply_failed",
+      "job_page_unconfirmed",
     ]);
     const reasonCode = String(body.reason_code);
     if (!reasons.has(reasonCode)) return json(request, env, { error: "Invalid reason code." }, 400);
