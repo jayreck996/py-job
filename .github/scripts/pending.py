@@ -19,6 +19,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from pull_log import append as append_pull_record
+from job_results import job_unavailable
 
 APPLY_URL      = os.environ["APPLY_URL"]
 SHARED_SECRET  = os.environ.get("SHARED_SECRET", "")
@@ -35,8 +36,7 @@ STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
 PULL_WORKFLOW = os.environ.get("PULL_WORKFLOW", RUN_MODE)
 MAX_PAGES      = int(os.environ.get("MAX_PAGES", "6"))
 REQUEST_TIMEOUT = 300
-UNCONFIRMED_NOTE_FRAGMENTS = ("easy apply button not found", "job unavailable", "page not found")
-ARCHIVED_NOTE_FRAGMENT = "job no longer accepting applications"
+UNCONFIRMED_NOTE_FRAGMENTS = ("easy apply button not found",)
 XLS_PAT        = os.environ.get("XLS_PAT", "")
 XLS_REPO       = os.environ.get("XLS_REPO", "")
 XLS_CHECKOUT   = os.environ.get("XLS_CHECKOUT", "XLS")
@@ -205,7 +205,7 @@ def _classify_apply_result(result: dict) -> dict:
     if not isinstance(result, dict):
         return {"status": "needs-review", "notes": "unexpected result from apply task"}
     note = str(result.get("notes", "")).strip().casefold()
-    if ARCHIVED_NOTE_FRAGMENT in note:
+    if job_unavailable(note):
         result["status"] = "archived"
     elif any(fragment in note for fragment in UNCONFIRMED_NOTE_FRAGMENTS):
         result["status"] = "needs-review"

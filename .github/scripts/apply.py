@@ -19,6 +19,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from pull_log import append as append_pull_record
+from job_results import job_unavailable
 
 APPLY_URL      = os.environ["APPLY_URL"]
 # /apply → /check  (same base, different endpoint)
@@ -169,7 +170,7 @@ def main():
     print(f"Mode: check | applied jobs: {len(applied)}, checking up to {CHECK_CAP or 'all'}", flush=True)
 
     rows_by_id = {r["job_id"]: r for r in rows}
-    confirmed = flagged = 0
+    confirmed = flagged = archived = 0
 
     for job in to_check:
         # Re-check live status before dispatching to Mac mini
@@ -186,14 +187,19 @@ def main():
         result = check_one(job)
         status = result.get("status", "needs-review")
         notes  = result.get("notes", "")
-        if status not in ("applied", "pending", "needs-review"):
+        if job_unavailable(notes):
+            status = "archived"
+        if status not in ("applied", "pending", "needs-review", "archived"):
             status, notes = "needs-review", "invalid check response — submission unconfirmed"
 
-        if status in ("pending", "needs-review"):
+        if status in ("pending", "needs-review", "archived"):
             rows_by_id[job["job_id"]]["status"] = status
             rows_by_id[job["job_id"]]["notes"]  = notes[:500]
             rows_by_id[job["job_id"]]["applied_at"] = ""
-            flagged += 1
+            if status == "archived":
+                archived += 1
+            else:
+                flagged += 1
             print(f"  → {status}: {notes[:100]}", flush=True)
         else:
             confirmed += 1
@@ -205,7 +211,7 @@ def main():
 
         save_jobs(rows_by_id)
 
-    print(f"\nResults: {confirmed} confirmed applied, {flagged} re-queued")
+    print(f"\nResults: {confirmed} confirmed applied, {flagged} re-queued, {archived} archived")
     save_jobs(rows_by_id)
     print(f"CSV updated: {JOBS_CSV}")
 

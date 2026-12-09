@@ -30,7 +30,8 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(result['status'], 'needs-review')
             self.assertEqual(runner._apply_reason_code(result['status'], result['notes']), 'job_page_unconfirmed')
         for note in ['job unavailable — application cannot be confirmed', 'Page not found']:
-            self.assertEqual(runner._classify_apply_result({'status': 'applied', 'notes': note})['status'], 'needs-review')
+            self.assertEqual(runner._classify_apply_result({'status': 'applied', 'notes': note})['status'], 'archived')
+        self.assertEqual(runner._classify_apply_result({'status': 'failed', 'notes': 'HTTP 404: Page not found'})['status'], 'needs-review')
         self.assertEqual(runner._classify_apply_result({'status': 'applied', 'notes': 'confirmed: explicit LinkedIn application submitted status'})['status'], 'applied')
         self.assertEqual(runner._classify_apply_result({'status': 'failed', 'notes': 'job no longer accepting applications'})['status'], 'archived')
 
@@ -46,6 +47,18 @@ class RunnerTests(unittest.TestCase):
             r.main()
             with r.JOBS_CSV.open(newline='') as f: saved = list(csv.DictReader(f))
             self.assertEqual(saved[0]['status'], 'needs-review')
+            self.assertEqual(saved[0]['applied_at'], '')
+
+    def test_applied_check_archives_unavailable_job(self):
+        r = load('apply')
+        row = dict.fromkeys(r.FIELDNAMES, '')
+        row.update(job_id='123', status='applied', applied_at='2026-12-09')
+        with tempfile.TemporaryDirectory() as directory, patch.object(r, 'fetch_latest_jobs', return_value=[row]), \
+             patch.object(r, 'check_one', return_value={'status':'needs-review','notes':'job unavailable — application cannot be confirmed'}), \
+             patch.object(r, 'append_pull_record'), patch.object(r, 'JOBS_CSV', Path(directory)/'jobs.csv'):
+            r.main()
+            with r.JOBS_CSV.open(newline='') as f: saved = list(csv.DictReader(f))
+            self.assertEqual(saved[0]['status'], 'archived')
             self.assertEqual(saved[0]['applied_at'], '')
 
     def test_applied_runner_fetch_and_save_schema(self):
