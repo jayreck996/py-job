@@ -214,6 +214,9 @@
     .log-num.pos { color: var(--c-green); }
     .log-num.warn { color: var(--c-yellow); }
     .log-num.zero { color: var(--c-muted); }
+    .snapshot-delta { margin-left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .snapshot-delta.up { color: var(--c-green); }
+    .snapshot-delta.down { color: var(--c-red); }
     .b-scrape { background: var(--c-surface2); color: var(--c-muted); }
     .b-refresh { background: var(--c-surface2); color: var(--c-accent); }
     .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
@@ -832,10 +835,13 @@
     return `<span class="log-num ${cls}">${n ?? '—'}</span>`;
   }
 
-  function snapshotCells(row) {
+  function snapshotCells(row, previous) {
     return ['pending', 'reviewed', 'applied', 'archived', 'deleted'].map(key => {
       const value = Number(row[key]) || 0;
-      return `<td>${logNum(value, value > 0 ? (key === 'reviewed' ? 'warn' : 'pos') : 'zero')}</td>`;
+      const before = previous && previous[key] !== '' && previous[key] != null ? Number(previous[key]) : NaN;
+      const change = Number.isFinite(before) ? value - before : 0;
+      const delta = change ? `<span class="snapshot-delta ${change > 0 ? 'up' : 'down'}" title="Change from previous snapshot">(${change > 0 ? '+' : ''}${change})</span>` : '';
+      return `<td>${logNum(value, value > 0 ? (key === 'reviewed' ? 'warn' : 'pos') : 'zero')}${delta}</td>`;
     }).join('');
   }
 
@@ -864,8 +870,8 @@
     _snapshotPage = Math.max(1, Math.min(_snapshotPage, pages));
     const start = (_snapshotPage - 1) * LOG_PAGE;
     const rows = _snapshotLog.slice(start, start + LOG_PAGE);
-    document.getElementById('snapshot-body').innerHTML = rows.length ? rows.map(r =>
-      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td><td>${snapshotModeLabel(r.mode)}</td>${snapshotCells(r)}</tr>`
+    document.getElementById('snapshot-body').innerHTML = rows.length ? rows.map((r, index) =>
+      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td><td>${snapshotModeLabel(r.mode)}</td>${snapshotCells(r, _snapshotLog[start + index + 1])}</tr>`
     ).join('') : '<tr><td colspan="8" class="log-no-pat">No snapshots yet</td></tr>';
     document.getElementById('snapshot-pagination').hidden = !_snapshotLog.length;
     document.getElementById('snapshot-page-label').textContent = `Page ${_snapshotPage} of ${pages}`;
