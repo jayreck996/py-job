@@ -8,10 +8,12 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timezone
 
-FIELDS = ['timestamp', 'type', 'pending', 'reviewed', 'applied', 'archived', 'deleted', 'event_id']
+FIELDS = ['timestamp', 'type', 'pending', 'reviewed', 'applied', 'archived', 'deleted', 'event_id', 'mode']
 
 
-def snapshot(jobs, history, kind, event_id, deleted=0):
+def snapshot(jobs, history, kind, event_id, deleted=0, mode="manual"):
+    if mode not in ("manual", "auto", "unknown"):
+        raise ValueError("Invalid invocation mode.")
     if any(r.get('event_id') == event_id for r in history):
         return None
     counts = {k: 0 for k in ['pending', 'reviewed', 'applied', 'archived']}
@@ -23,20 +25,20 @@ def snapshot(jobs, history, kind, event_id, deleted=0):
     return {'timestamp': datetime.now(timezone.utc).isoformat(timespec='seconds'),
             'type': kind, **counts,
             'deleted': max([int(r.get('deleted') or 0) for r in history] or [0]) + deleted,
-            'event_id': event_id}
+            'event_id': event_id, 'mode': mode}
 
 
-def record(request, jobs_endpoint, history_endpoint, kind, event_id, deleted=0):
+def record(request, jobs_endpoint, history_endpoint, kind, event_id, deleted=0, mode="manual"):
     for _ in range(5):
         # Read history before jobs: a concurrent history update invalidates our SHA.
         history_file = request(history_endpoint)
         reader = csv.DictReader(io.StringIO(base64.b64decode(history_file['content']).decode('utf-8-sig')))
-        if reader.fieldnames != FIELDS:
+        if reader.fieldnames not in (FIELDS, FIELDS[:-1]):
             raise ValueError('Unexpected snapshot CSV columns.')
-        history = list(reader)
+        history = [{**row, "mode": row.get("mode") or "unknown"} for row in reader]
         jobs_file = request(jobs_endpoint)
         jobs = list(csv.DictReader(io.StringIO(base64.b64decode(jobs_file['content']).decode('utf-8-sig'))))
-        row = snapshot(jobs, history, kind, event_id, deleted)
+        row = snapshot(jobs, history, kind, event_id, deleted, mode)
         if row is None:
             return
         buf = io.StringIO()
@@ -69,7 +71,8 @@ def main():
     history_path = os.environ['HISTORY_PATH']
     record(request, f'repos/{jobs_repo}/contents/{jobs_path}',
            f'repos/{history_repo}/contents/{history_path}', os.environ['SNAPSHOT_TYPE'],
-           'workflow:' + os.environ['GITHUB_RUN_ID'] + ':' + os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
+           'workflow:' + os.environ['GITHUB_RUN_ID'] + ':' + os.environ.get('GITHUB_RUN_ATTEMPT', '1') + ':' + os.environ['SNAPSHOT_TYPE'],
+           mode=os.environ['SNAPSHOT_MODE'])
     print('Snapshot saved.')
 
 

@@ -18,12 +18,16 @@ vm.runInContext(source, ctx);
       return new Response('{}');
     };
     await appendSnapshot('token','delete','event-1',2);
+    if (history[1][8] !== 'manual') throw Error('dashboard action must be manual');
     if (writes !== 2 || history.length !== 2 || history[1].slice(2,7).join(',') !== '1,1,1,1,2') throw Error('counts or conflict retry');
     await appendSnapshot('token','delete','event-1',2);
     if (history.length !== 2 || writes !== 2) throw Error('duplicate deletion counted twice');
     jobs = [['job_id','status'],['1','archived']];
     await appendSnapshot('token','archive','event-2');
     if (history[2].slice(2,7).join(',') !== '0,0,0,1,2') throw Error('archive/deleted totals');
+    history = [SNAPSHOT_FIELDS.slice(0,-1), ...history.slice(1).map(row => row.slice(0,-1))];
+    await appendSnapshot('token','archive','migration-test');
+    if (history[1][8] !== 'unknown' || history.at(-1)[8] !== 'manual') throw Error('legacy migration modes');
     const data = new Map();
     const env = { SESSIONS: { put: async (k,v) => data.set(k,v), delete: async k => data.delete(k),
       get: async k => JSON.parse(data.get(k)), list: async () => ({keys:[...data.keys()].map(name=>({name})),list_complete:true}) } };

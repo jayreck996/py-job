@@ -151,6 +151,7 @@ jobs:
           HISTORY_REPOSITORY: ${{ steps.cfg.outputs.log_repository }}
           HISTORY_PATH: ${{ steps.cfg.outputs.log_file }}
           HISTORY_CHECKOUT: ${{ steps.cfg.outputs.log_checkout_path }}
+          SNAPSHOT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
           SNAPSHOT_TYPE: review
         run: |
           export JOBS_PATH="${JOBS_PATH#${JOBS_CHECKOUT}/}"

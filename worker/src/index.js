@@ -131,12 +131,16 @@ async function readFile(token, name) {
   return response.json();
 }
 
-const SNAPSHOT_FIELDS = ["timestamp", "type", "pending", "reviewed", "applied", "archived", "deleted", "event_id"];
+const SNAPSHOT_FIELDS = ["timestamp", "type", "pending", "reviewed", "applied", "archived", "deleted", "event_id", "mode"];
 
 async function appendSnapshot(token, kind, eventId, deleted = 0) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const historyFile = await readFile(token, "logs");
     const history = parseCSV(decodeBase64(historyFile.content));
+    if (history[0]?.join(",") === SNAPSHOT_FIELDS.slice(0, -1).join(",")) {
+      history[0] = [...SNAPSHOT_FIELDS];
+      history.slice(1).forEach(row => row.push("unknown"));
+    }
     if (history[0]?.join(",") !== SNAPSHOT_FIELDS.join(",")) throw new Error("Unexpected snapshot CSV columns.");
     if (history.slice(1).some(row => row[7] === eventId)) return;
     const jobsFile = await readFile(token, "jobs");
@@ -146,7 +150,7 @@ async function appendSnapshot(token, kind, eventId, deleted = 0) {
     const count = status => jobs.slice(1).filter(row => row[statusIndex] === status).length;
     const previousDeleted = Math.max(0, ...history.slice(1).map(row => Number(row[6]) || 0));
     history.push([new Date().toISOString(), kind, count("pending"), count("needs-review"),
-      count("applied"), count("archived"), previousDeleted + deleted, eventId]);
+      count("applied"), count("archived"), previousDeleted + deleted, eventId, "manual"]);
     const response = await githubRequest(token, `/repos/jayreck996/${FILES.logs.repo}/contents/${FILES.logs.path}`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: `chore(snapshot): ${kind}`, sha: historyFile.sha,

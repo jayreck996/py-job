@@ -30,5 +30,6 @@ jobs:
           JOBS_PATH: PY-JOB/LINKEDIN/jobs.csv
           HISTORY_REPOSITORY: jayreck996/CSV
           HISTORY_PATH: PY-JOB/LINKEDIN/CSV.csv
+          SNAPSHOT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
           SNAPSHOT_TYPE: refresh
         run: python3 .github/scripts/history_snapshot.py

@@ -390,7 +390,7 @@
       <div class="table-wrap">
         <table id="snapshot-tbl">
           <thead><tr>
-            <th>Run</th><th>Type</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
+            <th>Run</th><th>Type</th><th>Mode</th><th>Pending</th><th>Reviewed</th><th>Applied</th><th>Archived</th><th>Deleted</th>
           </tr></thead>
           <tbody id="snapshot-body"></tbody>
         </table>
@@ -802,11 +802,17 @@
     return `<span class="badge ${cls}">${escapeHtml(label)}</span>`;
   }
 
+  function snapshotModeLabel(mode) {
+    const labels = { manual: ['b-pending', 'Manual'], auto: ['b-applied', 'Auto'] };
+    const [cls, label] = Object.hasOwn(labels, mode) ? labels[mode] : ['b-pending', 'Unknown'];
+    return `<span class="badge ${cls}">${label}</span>`;
+  }
+
   function renderSnapshots() {
     const rows = _snapshotLog.slice(0, _snapshotsShown);
     document.getElementById('snapshot-body').innerHTML = rows.length ? rows.map(r =>
-      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td>${snapshotCells(r)}</tr>`
-    ).join('') : '<tr><td colspan="7" class="log-no-pat">No snapshots yet</td></tr>';
+      `<tr><td class="muted">${escapeHtml(fmtDateTime(r.timestamp))}</td><td>${snapshotTypeLabel(r.type)}</td><td>${snapshotModeLabel(r.mode)}</td>${snapshotCells(r)}</tr>`
+    ).join('') : '<tr><td colspan="8" class="log-no-pat">No snapshots yet</td></tr>';
     document.getElementById('snapshot-more').style.display = _snapshotLog.length > _snapshotsShown ? '' : 'none';
   }
 
@@ -827,7 +833,7 @@
       .catch(err => {
         console.error('loadLogs failed:', err);
         document.getElementById('snapshot-body').innerHTML =
-          `<tr><td colspan="7" class="log-no-pat">Snapshot error: ${escapeHtml(err.message)}</td></tr>`;
+          `<tr><td colspan="8" class="log-no-pat">Snapshot error: ${escapeHtml(err.message)}</td></tr>`;
         document.getElementById('snapshot-more').style.display = 'none';
       });
   }

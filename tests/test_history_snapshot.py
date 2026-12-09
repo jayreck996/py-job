@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import unittest
 import urllib.error
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('history_snapshot', Path(__file__).resolve().parents[1] / '.github/scripts/history_snapshot.py')
 h = importlib.util.module_from_spec(spec)
@@ -41,6 +42,24 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(rows[-1]['pending'], '0')
         self.assertEqual(len(rows), 2)
 
+    def test_manual_and_auto_modes(self):
+        for mode in ['manual', 'auto']:
+            self.assertEqual(h.snapshot([], [], 'scrape', mode, mode=mode)['mode'], mode)
+        with self.assertRaises(ValueError):
+            h.snapshot([], [], 'scrape', 'invalid', mode='scheduled')
+
+    def test_pipeline_stages_have_distinct_ids_and_inherit_mode(self):
+        env = dict(HISTORY_TOKEN='test', JOBS_REPOSITORY='owner/XLS', JOBS_PATH='jobs.csv',
+                   HISTORY_REPOSITORY='owner/CSV', HISTORY_PATH='CSV.csv',
+                   GITHUB_RUN_ID='123', GITHUB_RUN_ATTEMPT='1', SNAPSHOT_MODE='auto')
+        calls = []
+        with patch.dict(h.os.environ, env), patch.object(h, 'record', side_effect=lambda *a, **kw: calls.append((a, kw))):
+            for kind in ['scrape', 'pending', 'review', 'applied']:
+                with patch.dict(h.os.environ, {'SNAPSHOT_TYPE': kind}):
+                    h.main()
+        self.assertEqual(len({a[4] for a, kw in calls}), 4)
+        self.assertTrue(all(kw['mode'] == 'auto' for a, kw in calls))
+
     def test_all_workflows_publish_jobs_before_snapshot(self):
         import yaml
         root = Path(__file__).resolve().parents[1]
@@ -51,6 +70,7 @@ class SnapshotTests(unittest.TestCase):
             snap = next(i for i, s in enumerate(steps) if s.get('name') == 'Save job status snapshot')
             self.assertLess(publish, snap)
             self.assertEqual(steps[snap]['env']['SNAPSHOT_TYPE'], name)
+            self.assertEqual(steps[snap]['env']['SNAPSHOT_MODE'], "${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}")
             self.assertEqual(next(s for s in steps if s.get('id') == 'data_token')['with']['repositories'], 'XLS,CSV,LOG')
 
 
