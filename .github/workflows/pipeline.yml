@@ -18,6 +18,8 @@ jobs:
   pending:
     needs: scrape
     uses: ./.github/workflows/pending.yml
+    with:
+      trigger_event: ${{ github.event_name }}
     secrets: inherit
     permissions:
       contents: write

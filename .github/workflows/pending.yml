@@ -1,7 +1,11 @@
 name: pending
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      trigger_event:
+        type: string
+        default: "workflow_call"
   workflow_dispatch: {}
 
 concurrency:
@@ -135,7 +139,7 @@ jobs:
           HISTORY_REPOSITORY: ${{ steps.cfg.outputs.log_repository }}
           HISTORY_PATH: ${{ steps.cfg.outputs.log_file }}
           HISTORY_CHECKOUT: ${{ steps.cfg.outputs.log_checkout_path }}
-          SNAPSHOT_MODE: ${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
+          SNAPSHOT_MODE: ${{ (github.event_name == 'workflow_dispatch' || inputs.trigger_event == 'workflow_dispatch') && 'manual' || 'auto' }}
           SNAPSHOT_TYPE: pending
         run: |
           export JOBS_PATH="${JOBS_PATH#${JOBS_CHECKOUT}/}"
