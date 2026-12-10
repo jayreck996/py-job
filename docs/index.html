@@ -224,9 +224,10 @@
     .log-num.pos { color: var(--c-green); }
     .log-num.warn { color: var(--c-yellow); }
     .log-num.zero { color: var(--c-muted); }
-    .snapshot-delta { margin-left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .snapshot-delta { display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .snapshot-delta.up { color: var(--c-green); }
     .snapshot-delta.down { color: var(--c-red); }
+    .snapshot-delta svg { width: 10px; height: 10px; flex-shrink: 0; }
     .b-scrape { background: var(--c-surface2); color: var(--c-muted); }
     .b-refresh { background: var(--c-surface2); color: var(--c-accent); }
     .b-check  { background: var(--c-badge-applied-bg); color: var(--c-badge-applied-fg); }
@@ -857,7 +858,9 @@
       const value = Number(row[key]) || 0;
       const before = previous && previous[key] !== '' && previous[key] != null ? Number(previous[key]) : NaN;
       const change = Number.isFinite(before) ? value - before : 0;
-      const delta = change ? `<span class="snapshot-delta ${change > 0 ? 'up' : 'down'}" title="Change from previous snapshot">(${change > 0 ? '+' : ''}${change})</span>` : '';
+      const arrowUp   = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>`;
+      const arrowDown = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+      const delta = change ? `<span class="snapshot-delta ${change > 0 ? 'up' : 'down'}" title="Change from previous snapshot">${change > 0 ? arrowUp : arrowDown}${Math.abs(change)}</span>` : '';
       return `<td>${logNum(value, value > 0 ? (key === 'reviewed' ? 'warn' : 'pos') : 'zero')}${delta}</td>`;
     }).join('');
   }
