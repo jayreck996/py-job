@@ -166,7 +166,8 @@
     .stat-card.s-pending .count { color: var(--c-accent); }
     .stat-card.s-review  .count { color: var(--c-yellow); }
     .stat-card.s-archived .count { color: var(--c-muted); }
-    .stat-card .icon { width: 18px; height: 18px; margin-bottom: 8px; opacity: .7; }
+    .stat-card .card-header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+    .stat-card .icon { width: 14px; height: 14px; opacity: .7; flex-shrink: 0; }
     .stat-card.s-all     .icon { color: var(--c-text); }
     .stat-card.s-applied .icon { color: var(--c-green); }
     .stat-card.s-pending .icon { color: var(--c-accent); }
@@ -623,9 +624,8 @@
     };
     document.getElementById('stats').innerHTML = Object.keys(CARD_LBL).map(k =>
       `<div class="stat-card ${CARD_CLS[k]}${filter===k?' active':''}" onclick="setFilter('${k}')">
-        ${CARD_ICON[k]}
+        <div class="card-header">${CARD_ICON[k]}<div class="label">${CARD_LBL[k]}</div></div>
         <div class="count">${c[k]??0}</div>
-        <div class="label">${CARD_LBL[k]}</div>
       </div>`
     ).join('');
   }
