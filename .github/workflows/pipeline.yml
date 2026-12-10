@@ -11,6 +11,8 @@ on:
 jobs:
   scrape:
     uses: ./.github/workflows/scrape.yml
+    with:
+      trigger_event: ${{ github.event_name }}
     secrets: inherit
     permissions:
       contents: write
@@ -36,6 +38,8 @@ jobs:
   applied:
     needs: review
     uses: ./.github/workflows/applied.yml
+    with:
+      trigger_event: ${{ github.event_name }}
     secrets: inherit
     permissions:
       contents: write
