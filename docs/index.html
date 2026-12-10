@@ -166,6 +166,12 @@
     .stat-card.s-pending .count { color: var(--c-accent); }
     .stat-card.s-review  .count { color: var(--c-yellow); }
     .stat-card.s-archived .count { color: var(--c-muted); }
+    .stat-card .icon { width: 18px; height: 18px; margin-bottom: 8px; opacity: .7; }
+    .stat-card.s-all     .icon { color: var(--c-text); }
+    .stat-card.s-applied .icon { color: var(--c-green); }
+    .stat-card.s-pending .icon { color: var(--c-accent); }
+    .stat-card.s-review  .icon { color: var(--c-yellow); }
+    .stat-card.s-archived .icon { color: var(--c-muted); }
 
     .jobs-search { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
     .jobs-search input { display: block; box-sizing: border-box; width: 100%; padding: 10px 12px;
@@ -533,6 +539,13 @@
   };
   const CARD_CLS = { all:'s-all', pending:'s-pending', 'needs-review':'s-review', applied:'s-applied', archived:'s-archived' };
   const CARD_LBL = { all:'Total', pending:'Pending', 'needs-review':'Flagged', applied:'Applied', archived:'Archived' };
+  const CARD_ICON = {
+    all:          `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`,
+    pending:      `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 15.5"/></svg>`,
+    'needs-review':`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+    applied:      `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+    archived:     `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5" rx="1"/><line x1="10" y1="12" x2="14" y2="12"/></svg>`,
+  };
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -610,6 +623,7 @@
     };
     document.getElementById('stats').innerHTML = Object.keys(CARD_LBL).map(k =>
       `<div class="stat-card ${CARD_CLS[k]}${filter===k?' active':''}" onclick="setFilter('${k}')">
+        ${CARD_ICON[k]}
         <div class="count">${c[k]??0}</div>
         <div class="label">${CARD_LBL[k]}</div>
       </div>`
