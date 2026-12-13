@@ -23,34 +23,12 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Mint pipeline repository installation token
-        id: pipeline_token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
-        with:
-          app-id: ${{ vars.DATA_APP_ID }}
-          private-key: ${{ secrets.DATA_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-          repositories: YML
-          permission-contents: read
-
-      - name: Check out YML
-        uses: actions/checkout@v4
-        with:
-          repository: jayreck996/YML
-          ref: main
-          path: YML
-          token: ${{ steps.pipeline_token.outputs.token }}
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
 
-      - name: Install pyyaml
-        run: pip install pyyaml 'PyJWT[crypto]' -q
-
-      - name: Load pipeline config
-        id: cfg
-        run: python3 .github/scripts/pipeline_config.py apply
+      - name: Install PyJWT
+        run: pip install 'PyJWT[crypto]' -q
 
       - name: Mint XLS,CSV,LOG installation token
         id: data_token
@@ -65,9 +43,9 @@ jobs:
       - name: Check out XLS
         uses: actions/checkout@v4
         with:
-          repository: ${{ steps.cfg.outputs.xls_repository }}
+          repository: jayreck996/XLS
           ref: main
-          path: ${{ steps.cfg.outputs.xls_checkout_path }}
+          path: XLS
           fetch-depth: 0
           token: ${{ steps.data_token.outputs.token }}
 
@@ -83,11 +61,11 @@ jobs:
 
       - name: Check applied jobs for false positives
         env:
-          APPLY_URL:               ${{ secrets[steps.cfg.outputs.apply_url_secret] }}
-          SHARED_SECRET:           ${{ secrets[steps.cfg.outputs.shared_secret_name] }}
+          APPLY_URL:               ${{ secrets.PY_JOB_APPLY_URL }}
+          SHARED_SECRET:           ${{ secrets.PY_JOB_SHARED_SECRET }}
           CF_ACCESS_CLIENT_ID:     ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-          JOBS_CSV:                ${{ steps.cfg.outputs.jobs_csv }}
+          JOBS_CSV:                XLS/PY-JOB/LINKEDIN/jobs.csv
           PULL_LOG:                LOG/PY-JOB/PULL.log
           PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
           PULL_APP_ID:            ${{ vars.DATA_APP_ID }}
@@ -95,28 +73,26 @@ jobs:
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_WORKFLOW:           applied
           XLS_PAT:                 ${{ steps.data_token.outputs.token }}
-          XLS_REPO:                ${{ steps.cfg.outputs.xls_repository }}
-          XLS_CHECKOUT:            ${{ steps.cfg.outputs.xls_checkout_path }}
+          XLS_REPO:                jayreck996/XLS
+          XLS_CHECKOUT:            XLS
         run: python3 .github/scripts/apply.py
 
       - name: Publish updated jobs CSV
         run: |
-          csv_rel="${{ steps.cfg.outputs.jobs_csv }}"
-          checkout="${{ steps.cfg.outputs.xls_checkout_path }}"
           bash .github/scripts/publish-changes.sh \
-            "$checkout" \
+            "XLS" \
             "chore(check): verify applied $(date -u +%Y-%m-%d)" \
-            "${csv_rel#${checkout}/}"
+            "PY-JOB/LINKEDIN/jobs.csv"
 
       - name: Save job status snapshot
         env:
           HISTORY_TOKEN: ${{ steps.data_token.outputs.token }}
-          JOBS_REPOSITORY: ${{ steps.cfg.outputs.xls_repository }}
-          JOBS_PATH: ${{ steps.cfg.outputs.jobs_csv }}
-          JOBS_CHECKOUT: ${{ steps.cfg.outputs.xls_checkout_path }}
-          HISTORY_REPOSITORY: ${{ steps.cfg.outputs.log_repository }}
-          HISTORY_PATH: ${{ steps.cfg.outputs.log_file }}
-          HISTORY_CHECKOUT: ${{ steps.cfg.outputs.log_checkout_path }}
+          JOBS_REPOSITORY: jayreck996/XLS
+          JOBS_PATH: XLS/PY-JOB/LINKEDIN/jobs.csv
+          JOBS_CHECKOUT: XLS
+          HISTORY_REPOSITORY: jayreck996/CSV
+          HISTORY_PATH: CSV/PY-JOB/LINKEDIN/CSV.csv
+          HISTORY_CHECKOUT: CSV
           SNAPSHOT_MODE: ${{ (github.event_name == 'workflow_dispatch' || inputs.trigger_event == 'workflow_dispatch') && 'manual' || 'auto' }}
           SNAPSHOT_TYPE: applied
         run: |
