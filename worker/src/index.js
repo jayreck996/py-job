@@ -2,7 +2,11 @@ const FILES = {
   jobs: { repo: "XLS", path: "PY-JOB/LINKEDIN/jobs.csv" },
   logs: { repo: "CSV", path: "PY-JOB/LINKEDIN/CSV.csv" },
 };
-const WORKFLOWS = new Set(["scrape.yml", "pending.yml", "applied.yml", "review.yml"]);
+const WORKFLOWS = new Set(["scrape.yml", "pending.yml", "applied.yml", "review.yml", "py-job.yml"]);
+
+function workflowRepo(workflow) {
+  return workflow === "py-job.yml" ? "YML" : "py-job";
+}
 const SESSION_TTL = 60 * 60 * 8;
 const APPLICATION_STATUS_TTL = 60 * 60 * 24;
 
@@ -555,7 +559,7 @@ async function workflowRuns(request, env, url) {
   const workflow = validWorkflow(url.searchParams.get("workflow"));
   if (!workflow) return json(request, env, { error: "Unknown workflow." }, 400);
   const response = await githubRequest(session.accessToken,
-    `/repos/jayreck996/py-job/actions/workflows/${workflow}/runs?per_page=5`);
+    `/repos/jayreck996/${workflowRepo(workflow)}/actions/workflows/${workflow}/runs?per_page=5`);
   if (!response.ok) return json(request, env, { error: `GitHub workflow read failed (${response.status}).` }, 502);
   return json(request, env, await response.json());
 }
@@ -565,7 +569,8 @@ async function workflowRun(request, env, url) {
   if (!session) return json(request, env, { error: "Sign in with GitHub first." }, 401);
   const id = url.searchParams.get("run_id") || "";
   if (!/^\d{1,20}$/.test(id)) return json(request, env, { error: "Invalid workflow run ID." }, 400);
-  const response = await githubRequest(session.accessToken, `/repos/jayreck996/py-job/actions/runs/${id}`);
+  const repo = url.searchParams.get("repo") === "YML" ? "YML" : "py-job";
+  const response = await githubRequest(session.accessToken, `/repos/jayreck996/${repo}/actions/runs/${id}`);
   if (!response.ok) return json(request, env, { error: `GitHub workflow read failed (${response.status}).` }, 502);
   return json(request, env, await response.json());
 }
@@ -580,7 +585,7 @@ async function dispatchWorkflow(request, env) {
   const workflow = validWorkflow(body.workflow);
   if (!workflow) return json(request, env, { error: "Unknown workflow." }, 400);
   const response = await githubRequest(session.accessToken,
-    `/repos/jayreck996/py-job/actions/workflows/${workflow}/dispatches`, {
+    `/repos/jayreck996/${workflowRepo(workflow)}/actions/workflows/${workflow}/dispatches`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ref: "main" }),
