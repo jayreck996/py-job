@@ -102,7 +102,6 @@ jobs:
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           JOBS_CSV:                XLS/PY-JOB/LINKEDIN/jobs.csv
           APPLY_CAP:               "5"
-          PHONE:                   ${{ secrets.PY_JOB_PHONE }}
           RESUME_PDF:              PDF/PY-JOB/LINKEDIN/resume.pdf
           STATUS_REPORT_URL:       https://py-job.jayreck996.workers.dev/api/application-status/report
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}

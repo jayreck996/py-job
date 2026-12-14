@@ -12,6 +12,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -29,7 +30,6 @@ JOBS_CSV       = Path(os.environ["JOBS_CSV"])
 _resume_env    = os.environ.get("RESUME_PDF", "")
 RESUME_PDF     = Path(_resume_env) if _resume_env else None
 APPLY_CAP      = int(os.environ.get("APPLY_CAP", "10"))
-PHONE          = os.environ.get("PHONE", "")
 RUN_MODE       = os.environ.get("RUN_MODE", "pending")
 STATUS_REPORT_URL = os.environ.get("STATUS_REPORT_URL", "")
 STATUS_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
@@ -240,13 +240,23 @@ def _apply_reason_code(status: str, notes: str) -> str:
     return "needs_review_unspecified" if status == "needs-review" else "apply_failed"
 
 
+def _profile_phone(profile: dict) -> str:
+    """Phone number lives in the shared profile JSON (prefill), not a GitHub secret."""
+    prefill = profile.get("prefill", {})
+    if isinstance(prefill, dict):
+        for key, value in prefill.items():
+            if re.search(r"phone|mobile|\btel\b|cell", str(key), re.I) and str(value).strip():
+                return str(value).strip()
+    return ""
+
+
 def apply_one(job: dict, resume_b64: str, profile: dict) -> dict:
     payload = json.dumps({
         "async": True,
         "request_key": os.environ.get("GITHUB_RUN_ID", "manual") + ":" + job["job_id"],
         "job_id":     job["job_id"],
         "url":        job["url"],
-        "phone":      PHONE,
+        "phone":      _profile_phone(profile),
         "resume_b64": resume_b64,
         "max_pages":  MAX_PAGES,
         "profile":    profile,
