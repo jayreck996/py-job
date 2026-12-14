@@ -88,7 +88,6 @@ jobs:
       - name: Initialize Mac mini polling log
         env:
           PULL_LOG: LOG/PY-JOB/PULL.log
-          PULL_REPORT_URL: https://py-job.jayreck996.workers.dev/api/pull-log/report
           PULL_APP_ID: ${{ vars.DATA_APP_ID }}
           PULL_APP_PRIVATE_KEY: ${{ secrets.DATA_APP_PRIVATE_KEY }}
           STATUS_REPORT_TOKEN: ${{ secrets.STATUS_REPORT_TOKEN }}
@@ -108,7 +107,6 @@ jobs:
           STATUS_REPORT_URL:       https://py-job.jayreck996.workers.dev/api/application-status/report
           STATUS_REPORT_TOKEN:     ${{ secrets.STATUS_REPORT_TOKEN }}
           PULL_LOG:                LOG/PY-JOB/PULL.log
-          PULL_REPORT_URL:         https://py-job.jayreck996.workers.dev/api/pull-log/report
           PULL_APP_ID:            ${{ vars.DATA_APP_ID }}
           PULL_APP_PRIVATE_KEY:   ${{ secrets.DATA_APP_PRIVATE_KEY }}
           PULL_WORKFLOW:           review

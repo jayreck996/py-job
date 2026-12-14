@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Write the latest workflow run's Mac mini pull/poll history as JSON Lines."""
+"""Commit the latest workflow run's Mac mini pull/poll history to the LOG repo as JSON Lines.
+
+Each event is committed directly to the LOG repo (jayreck996/LOG by default) using a
+GitHub App installation token minted in-process. The dashboard reads the committed file
+from GitHub; no Worker relay is involved in the pull-log path.
+"""
 
 import argparse
+import base64
 import json
 import os
 import urllib.error
@@ -11,12 +17,11 @@ import uuid
 import jwt
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlsplit
 
-PULL_REPORT_URL = os.environ.get("PULL_REPORT_URL", "")
-PULL_REPORT_TOKEN = os.environ.get("STATUS_REPORT_TOKEN", "")
 PULL_APP_ID = os.environ.get("PULL_APP_ID", "")
 PULL_APP_PRIVATE_KEY = os.environ.get("PULL_APP_PRIVATE_KEY", "")
+PULL_LOG_REPO = os.environ.get("PULL_LOG_REPO", "jayreck996/LOG")
+PULL_LOG_PATH = os.environ.get("PULL_LOG_PATH", "PY-JOB/PULL.log")
 _github_token = ""
 _github_token_expires = 0.0
 
@@ -35,8 +40,14 @@ def _github_json(url: str, token: str, method: str = "GET", body: dict | None = 
             "Content-Type": "application/json",
         },
     )
-    with urllib.request.urlopen(request, timeout=15) as response:
+    with urllib.request.urlopen(request, timeout=20) as response:
         return json.load(response)
+
+
+def _invalidate_token() -> None:
+    global _github_token, _github_token_expires
+    _github_token = ""
+    _github_token_expires = 0.0
 
 
 def _github_write_token() -> str:
@@ -51,14 +62,15 @@ def _github_write_token() -> str:
         PULL_APP_PRIVATE_KEY,
         algorithm="RS256",
     )
+    repo_name = PULL_LOG_REPO.split("/")[-1]
     installation = _github_json(
-        "https://api.github.com/repos/jayreck996/LOG/installation", app_jwt
+        f"https://api.github.com/repos/{PULL_LOG_REPO}/installation", app_jwt
     )
     token = _github_json(
         f"https://api.github.com/app/installations/{installation['id']}/access_tokens",
         app_jwt,
         method="POST",
-        body={"repositories": ["LOG"], "permissions": {"contents": "write"}},
+        body={"repositories": [repo_name], "permissions": {"contents": "write"}},
     )
     _github_token = token["token"]
     _github_token_expires = datetime.fromisoformat(
@@ -72,9 +84,68 @@ def _path() -> Path | None:
     return Path(value) if value else None
 
 
+def _commit_record(row: dict) -> None:
+    """Commit one event to the LOG repo, deduplicating by event_id and retrying on conflict."""
+    url = f"https://api.github.com/repos/{PULL_LOG_REPO}/contents/{PULL_LOG_PATH}"
+    line = json.dumps(row, separators=(",", ":"))
+    detail = "unknown error"
+    for attempt in range(5):
+        token = _github_write_token()
+        sha = ""
+        current_text = ""
+        try:
+            current = _github_json(url, token)
+            sha = current.get("sha", "")
+            current_text = base64.b64decode(current.get("content", "")).decode("utf-8")
+            for entry in current_text.splitlines():
+                try:
+                    if json.loads(entry).get("event_id") == row["event_id"]:
+                        return  # already committed
+                except ValueError:
+                    continue
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                sha, current_text = "", ""
+            elif error.code == 401:
+                _invalidate_token()
+                detail = "HTTP 401 reading LOG"
+                continue
+            else:
+                detail = f"HTTP {error.code} reading LOG"
+                time.sleep(attempt + 1)
+                continue
+        except (OSError, urllib.error.URLError) as error:
+            detail = type(error).__name__
+            time.sleep(attempt + 1)
+            continue
+
+        # A run-start event truncates the file so each run begins with a clean log.
+        content = f"{line}\n" if row["event"] == "run-start" else f"{current_text}{line}\n"
+        body = {
+            "message": f"chore(log): {row['workflow']} {row['event']} ({row['run_id']})",
+            "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+        }
+        if sha:
+            body["sha"] = sha
+        try:
+            _github_json(url, token, method="PUT", body=body)
+            return
+        except urllib.error.HTTPError as error:
+            if error.code in (409, 422):
+                detail = f"HTTP {error.code} (conflict)"
+            elif error.code == 401:
+                _invalidate_token()
+                detail = "HTTP 401 writing LOG"
+            else:
+                detail = f"HTTP {error.code} writing LOG"
+            time.sleep(attempt + 1)
+        except (OSError, urllib.error.URLError) as error:
+            detail = type(error).__name__
+            time.sleep(attempt + 1)
+    raise RuntimeError(f"[pull-log] direct LOG commit failed after retries ({detail})")
+
+
 def _record(workflow: str, event: str, **fields):
-    global _github_token, _github_token_expires
-    path = _path()
     row = {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "workflow": workflow or os.environ.get("PULL_WORKFLOW", "unknown"),
@@ -83,62 +154,28 @@ def _record(workflow: str, event: str, **fields):
         "event": event,
         **fields,
     }
-    if path and not PULL_REPORT_URL:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as log:
-            log.write(json.dumps(row, separators=(",", ":")) + "\n")
-    if PULL_REPORT_URL and PULL_REPORT_TOKEN and PULL_APP_ID and PULL_APP_PRIVATE_KEY:
-        for attempt in range(3):
-            try:
-                request = urllib.request.Request(
-                    PULL_REPORT_URL,
-                    data=json.dumps(row).encode(),
-                    method="POST",
-                    headers={
-                        "Authorization": f"Bearer {PULL_REPORT_TOKEN}",
-                        "X-GitHub-Token": _github_write_token(),
-                        "Origin": "https://jayreck996.github.io",
-                        "User-Agent": "py-job-actions/1.0",
-                        "Content-Type": "application/json",
-                    },
-                )
-                with urllib.request.urlopen(request, timeout=20) as response:
-                    if response.status == 200:
-                        return
-                    detail = f"HTTP {response.status}"
-            except urllib.error.HTTPError as error:
-                raw_body = error.read().decode("utf-8", "replace")[:300]
-                try:
-                    payload = json.loads(raw_body)
-                    message = payload.get("message") or payload.get("error") or json.dumps(payload.get("errors", payload))[:200]
-                except (ValueError, AttributeError):
-                    message = raw_body or "request rejected"
-                detail = f"HTTP {error.code} from {urlsplit(error.url).netloc}: {message}"
-                if error.code == 401 and urlsplit(error.url).netloc == "api.github.com":
-                    _github_token = ""
-                    _github_token_expires = 0.0
-            except (OSError, urllib.error.URLError) as error:
-                detail = type(error).__name__
-            if attempt < 2:
-                time.sleep(attempt + 1)
-        raise RuntimeError(f"[pull-log] Worker could not commit event after 3 attempts ({detail})")
-    if PULL_REPORT_URL and (not PULL_REPORT_TOKEN or not PULL_APP_ID or not PULL_APP_PRIVATE_KEY):
-        raise RuntimeError("[pull-log] live GitHub commit credentials are not configured")
+    if PULL_APP_ID and PULL_APP_PRIVATE_KEY:
+        _commit_record(row)
+        return
+    # Offline fallback: write to the checked-out LOG path when no App credentials exist.
+    path = _path()
+    if not path:
+        raise RuntimeError("[pull-log] no GitHub App credentials and no PULL_LOG path configured")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = "w" if event == "run-start" else "a"
+    with path.open(mode, encoding="utf-8") as log:
+        log.write(json.dumps(row, separators=(",", ":")) + "\n")
 
 
 def reset(workflow: str):
-    path = _path()
-    if path and not PULL_REPORT_URL:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("", encoding="utf-8")
     _record(workflow, "run-start")
 
 
 def append(event: str, workflow: str = "", **fields):
     try:
         _record(workflow, event, **fields)
-    except OSError as error:
-        print(f"[pull-log] could not append ({type(error).__name__})", flush=True)
+    except Exception as error:  # best-effort: a log event must never fail the run
+        print(f"[pull-log] could not append {event}: {error}", flush=True)
 
 
 if __name__ == "__main__":
