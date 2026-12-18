@@ -7,7 +7,7 @@ Usage:
         --url https://www.linkedin.com/jobs/view/123456/ \\
         --phone "+64 21 ..."
 
-Prints JSON to stdout: {"status": "applied"|"needs-review"|"failed", "notes": "..."}
+Prints JSON to stdout: {"status": "applied"|"needs-review"|"archived", "notes": "..."}
 
 Form handling strategy:
   1. Direct profile values fill identity fields; an existing uploaded resume is kept.
@@ -56,13 +56,13 @@ def load_profile() -> dict:
     """
     supplied = os.environ.get("PYJOB_PROFILE_JSON")
     if not supplied:
-        result("failed", "no profile supplied — PYJOB_PROFILE_JSON is required (JSON.json is the source of truth)")
+        result("needs-review", "no profile supplied — PYJOB_PROFILE_JSON is required (JSON.json is the source of truth)")
     try:
         profile = json.loads(supplied)
     except json.JSONDecodeError as e:
-        result("failed", f"supplied profile JSON is invalid: {e}")
+        result("needs-review", f"supplied profile JSON is invalid: {e}")
     if not isinstance(profile, dict):
-        result("failed", "supplied profile JSON is not an object")
+        result("needs-review", "supplied profile JSON is not an object")
     return profile
 
 
@@ -107,7 +107,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
     """
     Iterates through Easy Apply form pages, filling fields, until submission
     or a hard stop. Returns (status, notes) where status is one of
-    "applied", "needs-review", or "failed".
+    "applied", "needs-review", or "archived".
     """
     modal_ever_seen    = False
     prev_modal_text    = ""
@@ -128,7 +128,7 @@ def handle_form(page, phone: str, profile: dict, max_pages: int = 6, resume_path
                     return "applied", ""
                 return "needs-review", "modal closed without success confirmation"
             else:
-                return "failed", "modal never opened — Easy Apply button didn't work"
+                return "needs-review", "modal never opened — Easy Apply button didn't work"
 
         modal_ever_seen = True
 
@@ -338,7 +338,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if not STORAGE_STATE.exists():
-        result("failed",
+        result("needs-review",
                "linkedin_storage_state.json missing — run login_linkedin.py from py-asis")
 
     profile     = load_profile()
@@ -371,7 +371,7 @@ def main() -> None:
                 "span:has-text('No longer accepting applications'), "
                 "div:has-text('No longer accepting applications')"
             ):
-                result("failed", "job no longer accepting applications")
+                result("archived", "job no longer accepting applications")
             # ─────────────────────────────────────────────────────────────────
 
             easy_btn = page.query_selector(
@@ -380,7 +380,7 @@ def main() -> None:
                 "button:has-text('Easy Apply')"
             )
             if not easy_btn:
-                result("failed", "Easy Apply button not found on this job page")
+                result("needs-review", "Easy Apply button not found on this job page")
 
             easy_btn.click()
             time.sleep(2)
@@ -393,7 +393,7 @@ def main() -> None:
             result(status, notes)
 
         except Exception as e:
-            result("failed", str(e)[:300])
+            result("needs-review", str(e)[:300])
         finally:
             browser.close()
 

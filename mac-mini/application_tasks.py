@@ -1,6 +1,7 @@
 """Durable application results with idempotent, serialized background execution."""
 import json
 import threading
+import traceback
 import uuid
 from pathlib import Path
 
@@ -50,10 +51,10 @@ class ApplicationTasks:
             self._save(task)
         try:
             result = execute()
-            if not isinstance(result, dict) or result.get('status') not in ('applied', 'failed', 'needs-review'):
+            if not isinstance(result, dict) or result.get('status') not in ('applied', 'needs-review', 'archived'):
                 raise ValueError('Invalid application result')
         except Exception as error:
-            result = dict(status='needs-review', notes='Background task failed: ' + type(error).__name__)
+            result = dict(status='needs-review', notes='Background task failed: ' + type(error).__name__ + '\n' + traceback.format_exc())
         with self.lock:
             task.update(state='completed', result=result)
             self._save(task)
