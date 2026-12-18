@@ -171,6 +171,10 @@ def run_apply(job_id: str, url: str, phone: str, resume_b64: str, max_pages: int
     except json.JSONDecodeError:
         return 200, json.dumps({"status": "needs-review", "notes": "non-JSON output from apply script"})
 
+    if not isinstance(result, dict) or result.get('status') not in ('applied', 'needs-review', 'archived'):
+        status_repr = result.get('status') if isinstance(result, dict) else type(result).__name__
+        return 200, json.dumps({"status": "needs-review", "notes": f"unexpected apply result (status={status_repr})"})
+
     log(f"apply job_id={job_id} → {result.get('status')}")
     return 200, output
 

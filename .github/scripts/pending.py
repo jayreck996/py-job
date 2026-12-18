@@ -237,6 +237,8 @@ def _apply_reason_code(status: str, notes: str) -> str:
         return "modal_closed_unconfirmed"
     if "timed out" in note or "timeout" in note:
         return "task_timeout"
+    if "background task failed" in note:
+        return "background_task_error"
     return "needs_review_unspecified" if status == "needs-review" else "apply_failed"
 
 

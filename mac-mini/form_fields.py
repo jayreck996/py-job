@@ -504,6 +504,17 @@ def _fill_fields_once(modal, page, profile, phone, lookup, resume_path=None, pag
         seen.add(name)
         group = [r for r in modal.query_selector_all("input[type='radio']") if (r.get_attribute('name') or r.get_attribute('id')) == name]
         if any(r.is_checked() for r in group):
+            # Re-confirm the existing selection via Ollama and re-fire the interaction.
+            # Radio buttons pre-checked from storage_state may lack a click event in
+            # the current session, which causes LinkedIn's form engine to treat the
+            # field as unanswered (silent validation block).
+            field = radio_record(group)
+            question = field['question']
+            selected_ids = select_option_ids(question, field['options'], profile, 'radio', field) or []
+            index = next((i for i, option in enumerate(field['options']) if option['id'] in selected_ids), None)
+            if index is not None:
+                ANSWER_SOURCES[question] = 'ollama'
+                check_radio(group[index])
             continue
         field = radio_record(group)
         question = field['question']
