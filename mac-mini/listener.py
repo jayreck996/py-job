@@ -223,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urlparse(self.path)
-        if parsed.path != "/scrape":
+        if parsed.path.removeprefix("/py-job/linkedin") != "/scrape":
             self.send_response(404)
             self.end_headers()
             return
@@ -241,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(status, body)
 
     def do_POST(self):
-        path = urlparse(self.path).path
+        path = urlparse(self.path).path.removeprefix("/py-job/linkedin")
         if path not in ("/apply", "/check"):
             self.send_response(404)
             self.end_headers()

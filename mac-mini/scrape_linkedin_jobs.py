@@ -34,7 +34,7 @@ STORAGE_STATE = HERE / "linkedin_storage_state.json"
 # f_WT=2     — remote only  (1=on-site, 3=hybrid)
 # sortBy=DD  — most recent first
 SEARCH_URL_TMPL = (
-    "https://www.linkedin.com/jobs/search-results/"
+    "https://www.linkedin.com/jobs/search/"
     "?keywords={keywords}&geoId={geo_id}&f_AL=true{work_type_param}&sortBy=DD"
 )
 
@@ -61,7 +61,7 @@ GEO_WORK_TYPES: dict[str, str] = {
 NAV_TIMEOUT_MS  = 30_000
 PAUSE_AFTER_NAV = 8.0
 SCROLL_ROUNDS   = 10
-CARD_SEL = "div[role=button][componentkey^='job-card-component-ref-']"
+CARD_SEL = "[data-entity-urn*='jobPosting']"
 
 
 def fail(reason: str) -> None:
@@ -89,28 +89,35 @@ def resolve_geo_ids(location: str) -> list[str]:
 
 def parse_card(card) -> dict | None:
     """Extract a job dict from a search-results card, or None to skip."""
-    key = card.get_attribute("componentkey") or ""
-    m = re.search(r"job-card-component-ref-(\d+)", key)
+    urn = card.get_attribute("data-entity-urn") or ""
+    m = re.search(r"jobPosting:(\d+)", urn)
     if not m:
         return None
     lines = [t.strip() for t in card.inner_text().split("\n") if t.strip()]
     if not lines:
         return None
-    # Cards without "Easy Apply" text visible are not Easy Apply (server-side
-    # filter may miss some; this is the client-side safety net).
-    if not any("Easy Apply" in t for t in lines):
-        return None
+    # f_AL=true in search URL already guarantees Easy Apply only.
     # Skip cards where we have already applied.
     if any(t.startswith("Applied") for t in lines):
         return None
-    title = re.sub(r"\s*\(Verified job\)\s*$", "", lines[0])
-    # lines[1] is often a duplicate of title for accessibility; skip if equal
-    rest = lines[2:] if len(lines) > 1 and lines[1] == title else lines[1:]
+    title_el = card.query_selector("a[href*='/jobs/view/']")
+    title = re.sub(r"\s*\(Verified job\)\s*$", "", title_el.inner_text().strip() if title_el else lines[0])
+    loc_el = card.query_selector("span[class*='location']")
+    location = loc_el.inner_text().strip() if loc_el else ""
+    # Company: first line after title that is not the location or time-ago
+    company = ""
+    seen_title = 0
+    for line in lines:
+        if line == title:
+            seen_title += 1
+        elif seen_title >= 1 and line != location and not re.match(r"\d+ (day|week|month|hour|minute)", line, re.I):
+            company = line
+            break
     return {
         "job_id":   m.group(1),
         "title":    title,
-        "company":  rest[0] if rest else "",
-        "location": rest[1] if len(rest) > 1 else "",
+        "company":  company,
+        "location": location,
         "url":      f"https://www.linkedin.com/jobs/view/{m.group(1)}/",
     }
 
