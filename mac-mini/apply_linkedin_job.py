@@ -374,11 +374,15 @@ def main() -> None:
                 result("archived", "job no longer accepting applications")
             # ─────────────────────────────────────────────────────────────────
 
-            easy_btn = page.query_selector(
-                "button.jobs-apply-button:has-text('Easy Apply'), "
-                "button[aria-label*='Easy Apply'], "
-                "button:has-text('Easy Apply')"
-            )
+            try:
+                easy_btn = page.wait_for_selector(
+                    "button.jobs-apply-button:has-text('Easy Apply'), "
+                    "button[aria-label*='Easy Apply'], "
+                    "button:has-text('Easy Apply')",
+                    timeout=10_000,
+                )
+            except Exception:
+                easy_btn = None
             if not easy_btn:
                 result("needs-review", "Easy Apply button not found on this job page")
 
